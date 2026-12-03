@@ -109,6 +109,9 @@ def construire():
         + instance("RemoteFunction", "Fiscalite")
         + instance("RemoteFunction", "Enchere")
         + instance("RemoteEvent", "InfoMonde")
+        + instance("RemoteFunction", "Progression")
+        + instance("RemoteFunction", "Personnaliser")
+        + instance("RemoteEvent", "Effet")
     )
     dossier_remotes = instance("Folder", "TycoonRemotes", enfants=remotes)
 

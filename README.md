@@ -1,4 +1,4 @@
-# Tycoon Investisseur v2 🏙️
+# Tycoon Investisseur v3 🏙️
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -27,7 +27,54 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
 
-## Nouveautés v2 — Bâtiments & Ville
+## Nouveautés v3 — Événements 🎲
+
+| # | Événement | Détail |
+|---|-----------|--------|
+| 21 | 🔥 Incendie | Extincteur manuel : cours sur le feu et **maintiens R** dans les 20 s pour sauver le bâtiment (sinon l'assurance ou la caserne) |
+| 22 | 🌍 Tremblement de terre | Endommage plusieurs bâtiments + secousse d'écran |
+| 23 | ✊ Manifestation | Bloque la collecte d'un quartier pendant 2 min |
+| 24 | 🧳 Vague de touristes | Loyers **×3 pendant 5 min** |
+| 25 | 📉 Effondrement du marché | Prix de revente en chute (30 %) pendant 3 min |
+| 26 | ⭐ Célébrité | Le quartier voisin gagne **+50 % de loyers** pendant 5 min |
+| 27 | 🎁 Mystery Box | 50 k$ → un **bâtiment aléatoire offert** sur une parcelle libre ou un cash prize |
+| 28 | 🎄 Événements saisonniers | Noël : neige, sapin, décorations · Halloween : ambiance violette, citrouilles (selon le mois réel) |
+| 29 | 📋 Quête quotidienne | Renouvelée chaque jour, récompense en cash (panneau Progression) |
+| 30 | 🎰 Roulette quotidienne | Bonus de connexion qui grandit avec ton **streak de jours** |
+
+## Nouveautés v3 — Progression & Récompenses 🏆
+
+| # | Système | Détail |
+|---|---------|--------|
+| 31 | ⭐ Niveaux de joueur | XP gagnée à chaque action (achat, loyer, amélioration…), +1 point de compétence par niveau |
+| 32 | 🏅 Trophées | 10 trophées affichés dans une **vitrine** (panneau Progression) |
+| 33 | 👑 Titres de noblesse | Propriétaire → Magnat → Baron → **Empereur Immobilier** (selon ta richesse) |
+| 34 | 🌳 Arbre de compétences | Loyer +10 %, Revente +10 % ou Vitesse par point dépensé |
+| 35 | 🐕 Pets | Chien de garde (+5 % loyer) et Hibou comptable (+12 %) qui te suivent |
+| 36 | 🛴 Montures | Vélo (vitesse 22) et Scooter (vitesse 28) |
+| 37 | 🔋 Boosts | **×2 loyer pendant 10 min** pour 20 k$ |
+| 38 | 🔥 Streak de collecte | Collecte sans interruption = bonus croissant (jusqu'à +100 %) |
+| 39 | 🎖️ Badges Roblox | Prêts à s'activer : crée tes badges et ajoute leurs ids dans le script serveur (`BADGE_IDS`) |
+| 40 | 🎊 Paliers de richesse | 1M, 10M, 50M, 100M $ → **confettis et feu d'artifice** pour tout le serveur |
+
+## Nouveautés v3 — Personnalisation 🎨
+
+| # | Fonction | Détail |
+|---|----------|--------|
+| 41 | 🎨 Couleur des bâtiments | 8 couleurs au choix par bâtiment |
+| 42 | 🎄 Décorations saisonnières | Achetables par bâtiment (bonhomme de neige à Noël, citrouille à Halloween) |
+| 43 | 📢 Panneaux publicitaires | Ton propre texte sur un panneau sur ton toit |
+| 44 | 🏷️ Noms de bâtiments | Nomme tes bâtiments, visible par tous |
+| 45 | 🏢 Skins | Classique, Moderne, Futuriste (matériaux et couleurs changent) |
+| 46 | 🌿 Jardins et piscines | +8 % / +15 % de loyer par bâtiment |
+| 47 | 👗 Tenues | Tenue dorée, émeraude, rubis (achetées avec l'argent du jeu) |
+| 48 | 💜 Condo VIP | Salon privé en verre sur le toit, +20 % de loyer |
+| 49 | 🚁 Hélicoptère | Garé sur ton plus grand immeuble + **vol libre avec G** |
+| 50 | 🚗 Voiture personnelle | 3 styles (sportive, limousine, électrique), conduisible près du spawn |
+
+## Les nouveautés v2 (rappel)
+
+### Bâtiments & Ville
 
 | Nouveauté | Détail |
 |-----------|--------|
@@ -42,7 +89,7 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 | 🎡 Parc d'attractions | **Montagnes russes animées** |
 | 🏨 Hôtel | Revenus **aléatoires selon l'occupation** (mise à jour toutes les 30 s) |
 
-## Nouveautés v2 — Économie & Gameplay
+### Économie & Gameplay
 
 | # | Mécanique | Détail |
 |---|-----------|--------|

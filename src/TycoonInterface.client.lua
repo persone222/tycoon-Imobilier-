@@ -678,11 +678,22 @@ local fiscaliteActive = false
 RemoteInfoMonde.OnClientEvent:Connect(function(info)
 	if not info then return end
 
+	-- v3 : affiche l'evenement du monde en cours dans le bandeau
+	local textesEvenements = {
+		touristes = "VAGUE DE TOURISTES x3",
+		effondrement = "EFFONDREMENT DU MARCHE",
+	}
+	local texteEvenement = ""
+	if info.evenement and info.evenement ~= "" then
+		texteEvenement = " | " .. (textesEvenements[info.evenement] or tostring(info.evenement))
+			.. " (" .. (info.evenementFin or 0) .. "s)"
+	end
+
 	labelMonde.Text = string.format("%s | Marche : %s (x%.2f) | Inflation : +%d%%",
 		tostring(info.jour or "Jour ?"),
 		tostring(info.marcheEtat or "Stable"),
 		info.marcheMult or 1,
-		math.floor(((info.inflation or 1) - 1) * 100 + 0.5))
+		math.floor(((info.inflation or 1) - 1) * 100 + 0.5)) .. texteEvenement
 
 	if info.enchere and next(info.enchere) then
 		local e = info.enchere
@@ -722,4 +733,638 @@ RemoteInfoMonde.OnClientEvent:Connect(function(info)
 		labelFiscalTimer.Text = "Choisis la bonne declaration !"
 		cadreFiscalite.Visible = false
 	end
+end)
+
+-- ============================================================ v3 : progression, personnalisation, evenements
+local RemoteProgression = remotes:WaitForChild("Progression")
+local RemotePersonnaliser = remotes:WaitForChild("Personnaliser")
+local RemoteEffet = remotes:WaitForChild("Effet")
+
+local boutonPerso = creerBouton("Personnaliser", UDim2.new(0, 12, 1, -288), Color3.fromRGB(70, 130, 180))
+local boutonProgression = creerBouton("Progression", UDim2.new(0, 12, 1, -328), Color3.fromRGB(200, 140, 50))
+
+-- ============================================================ Panneau progression
+local cadreProgression, titreProgression = creerCadre(430, 430)
+titreProgression.Text = "Progression"
+
+local labelNiveau = Instance.new("TextLabel")
+labelNiveau.Size = UDim2.new(1, -24, 0, 40)
+labelNiveau.Position = UDim2.new(0, 12, 0, 34)
+labelNiveau.BackgroundTransparency = 1
+labelNiveau.TextColor3 = Color3.fromRGB(255, 215, 90)
+labelNiveau.TextSize = 14
+labelNiveau.Font = Enum.Font.GothamBold
+labelNiveau.TextWrapped = true
+labelNiveau.TextYAlignment = Enum.TextYAlignment.Top
+labelNiveau.Text = "Chargement..."
+labelNiveau.Parent = cadreProgression
+
+local labelQuete = Instance.new("TextLabel")
+labelQuete.Size = UDim2.new(1, -24, 0, 30)
+labelQuete.Position = UDim2.new(0, 12, 0, 76)
+labelQuete.BackgroundTransparency = 1
+labelQuete.TextColor3 = Color3.fromRGB(220, 225, 235)
+labelQuete.TextSize = 13
+labelQuete.Font = Enum.Font.Gotham
+labelQuete.TextWrapped = true
+labelQuete.Text = ""
+labelQuete.Parent = cadreProgression
+
+local boutonReclamer = Instance.new("TextButton")
+boutonReclamer.Size = UDim2.new(0, 180, 0, 26)
+boutonReclamer.Position = UDim2.new(0, 12, 0, 108)
+boutonReclamer.BackgroundColor3 = Color3.fromRGB(50, 140, 90)
+boutonReclamer.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonReclamer.TextSize = 13
+boutonReclamer.Font = Enum.Font.GothamBold
+boutonReclamer.Text = "Reclamer la quete"
+boutonReclamer.BorderSizePixel = 0
+boutonReclamer.Parent = cadreProgression
+arrondir(boutonReclamer, 6)
+
+local labelCompetences = Instance.new("TextLabel")
+labelCompetences.Size = UDim2.new(1, -24, 0, 18)
+labelCompetences.Position = UDim2.new(0, 12, 0, 140)
+labelCompetences.BackgroundTransparency = 1
+labelCompetences.TextColor3 = Color3.fromRGB(255, 215, 90)
+labelCompetences.TextSize = 13
+labelCompetences.Font = Enum.Font.GothamBold
+labelCompetences.Text = "Arbre de competences"
+labelCompetences.Parent = cadreProgression
+
+local fonctionRafraichirProgression
+
+local function creerBoutonAction(parent, texte, y, couleur, rappel)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0.5, -18, 0, 26)
+	b.Position = UDim2.new(0, 12, 0, y)
+	b.BackgroundColor3 = couleur
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.TextSize = 12
+	b.Font = Enum.Font.GothamBold
+	b.Text = texte
+	b.BorderSizePixel = 0
+	b.Parent = parent
+	arrondir(b, 6)
+	b.MouseButton1Click:Connect(rappel)
+	return b
+end
+
+local function demanderProgression(action, argument)
+	local ok, resultat = pcall(function()
+		return RemoteProgression:InvokeServer(action, argument)
+	end)
+	if ok and resultat then
+		afficherNotification(resultat.message or "Effectue !", resultat.ok ~= false)
+		if fonctionRafraichirProgression then
+			fonctionRafraichirProgression()
+		end
+	end
+end
+
+local boutonsCompetences = {}
+local nomsCompetences = {loyer = "Loyer +10%", revente = "Revente +10%", vitesse = "Vitesse +2"}
+for i, cle in ipairs({"loyer", "revente", "vitesse"}) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1 / 3, -12, 0, 26)
+	b.Position = UDim2.new((i - 1) / 3, 8, 0, 160)
+	b.BackgroundColor3 = Color3.fromRGB(90, 110, 150)
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.TextSize = 12
+	b.Font = Enum.Font.GothamBold
+	b.Text = nomsCompetences[cle]
+	b.BorderSizePixel = 0
+	b.Parent = cadreProgression
+	arrondir(b, 6)
+	b.MouseButton1Click:Connect(function()
+		demanderProgression("competence", cle)
+	end)
+	boutonsCompetences[cle] = b
+end
+
+local labelBoutique = Instance.new("TextLabel")
+labelBoutique.Size = UDim2.new(1, -24, 0, 18)
+labelBoutique.Position = UDim2.new(0, 12, 0, 192)
+labelBoutique.BackgroundTransparency = 1
+labelBoutique.TextColor3 = Color3.fromRGB(255, 215, 90)
+labelBoutique.TextSize = 13
+labelBoutique.Font = Enum.Font.GothamBold
+labelBoutique.Text = "Boutique"
+labelBoutique.Parent = cadreProgression
+
+creerBoutonAction(cadreProgression, "Chien de garde 50k", 212, Color3.fromRGB(140, 95, 60), function()
+	demanderProgression("pet", "chien")
+end)
+creerBoutonAction(cadreProgression, "Hibou comptable 200k", 212, Color3.fromRGB(150, 150, 170), function()
+	demanderProgression("pet", "hibou")
+end).Position = UDim2.new(0.5, 6, 0, 212)
+creerBoutonAction(cadreProgression, "Velo 10k", 242, Color3.fromRGB(100, 140, 100), function()
+	demanderProgression("monture", "velo")
+end)
+creerBoutonAction(cadreProgression, "Scooter 75k", 242, Color3.fromRGB(120, 100, 160), function()
+	demanderProgression("monture", "scooter")
+end).Position = UDim2.new(0.5, 6, 0, 242)
+creerBoutonAction(cadreProgression, "Boost x2 loyer 10 min (20k)", 272, Color3.fromRGB(200, 140, 50), function()
+	demanderProgression("boost")
+end).Size = UDim2.new(1, -24, 0, 26)
+creerBoutonAction(cadreProgression, "MYSTERY BOX 50k (batiment ou cash !)", 302, Color3.fromRGB(170, 60, 170), function()
+	demanderProgression("mysterybox")
+end).Size = UDim2.new(1, -24, 0, 26)
+
+local labelTrophees = Instance.new("TextLabel")
+labelTrophees.Size = UDim2.new(1, -24, 0, 18)
+labelTrophees.Position = UDim2.new(0, 12, 0, 332)
+labelTrophees.BackgroundTransparency = 1
+labelTrophees.TextColor3 = Color3.fromRGB(255, 215, 90)
+labelTrophees.TextSize = 13
+labelTrophees.Font = Enum.Font.GothamBold
+labelTrophees.Text = "Vitrine des trophees"
+labelTrophees.Parent = cadreProgression
+
+local vitrineTrophees = Instance.new("ScrollingFrame")
+vitrineTrophees.Size = UDim2.new(1, -24, 0, 66)
+vitrineTrophees.Position = UDim2.new(0, 12, 0, 352)
+vitrineTrophees.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+vitrineTrophees.BorderSizePixel = 0
+vitrineTrophees.ScrollBarThickness = 4
+vitrineTrophees.CanvasSize = UDim2.new(0, 0, 0, 200)
+vitrineTrophees.Parent = cadreProgression
+arrondir(vitrineTrophees, 6)
+
+local dispositionTrophees = Instance.new("UIListLayout")
+dispositionTrophees.Padding = UDim.new(0, 2)
+dispositionTrophees.SortOrder = Enum.SortOrder.LayoutOrder
+dispositionTrophees.Parent = vitrineTrophees
+
+local dernieresInfos = nil
+
+fonctionRafraichirProgression = function()
+	local ok, infos = pcall(function()
+		return RemoteProgression:InvokeServer("info")
+	end)
+	if not ok or not infos or not infos.ok then
+		return
+	end
+	dernieresInfos = infos
+	labelNiveau.Text = string.format("Niveau %d  -  %d XP  -  %d point(s) de competence\nTitre : %s   |   Roulette : %d jour(s)   |   Streak collecte : x%d",
+		infos.niveau, infos.xp, infos.points, tostring(infos.titre), infos.rouletteStreak, infos.streakCollecte)
+	if infos.boostRestant > 0 then
+		labelNiveau.Text = labelNiveau.Text .. "   |   BOOST x2 : " .. infos.boostRestant .. "s"
+	end
+	for cle, b in pairs(boutonsCompetences) do
+		local niveauComp = (infos.competences and infos.competences[cle]) or 0
+		b.Text = nomsCompetences[cle] .. " (" .. niveauComp .. ")"
+	end
+	if infos.quete then
+		local etat = infos.quete.faite and " (reclamee !)" or (" (" .. (infos.quete.progression or 0) .. "/" .. infos.quete.objectif .. ")")
+		labelQuete.Text = "Quete du jour : " .. tostring(infos.quete.texte) .. etat
+	else
+		labelQuete.Text = "Aucune quete pour le moment."
+	end
+	-- Vitrine des trophees
+	for _, enfant in ipairs(vitrineTrophees:GetChildren()) do
+		if enfant:IsA("TextLabel") then
+			enfant:Destroy()
+		end
+	end
+	local catalogue = {
+		{cle = "premiersPas", nom = "Premiers pas"}, {cle = "portefeuille10", nom = "Grand portefeuille"},
+		{cle = "millionnaire", nom = "Millionnaire"}, {cle = "multiMillionnaire", nom = "Multi-millionnaire"},
+		{cle = "gratteCiel", nom = "Touche au ciel"}, {cle = "megapole", nom = "Empire urbain"},
+		{cle = "perfectionniste", nom = "Perfectionniste"}, {cle = "nouveauDepart", nom = "Nouveau depart"},
+		{cle = "amoureuxAnimaux", nom = "Amoureux des animaux"}, {cle = "stadeSamedi", nom = "Ambiance de match"},
+	}
+	for _, trophee in ipairs(catalogue) do
+		local obtenu = infos.trophees and infos.trophees[trophee.cle]
+		local ligne = Instance.new("TextLabel")
+		ligne.Size = UDim2.new(1, -8, 0, 18)
+		ligne.BackgroundTransparency = 1
+		ligne.TextColor3 = obtenu and Color3.fromRGB(255, 215, 90) or Color3.fromRGB(120, 125, 140)
+		ligne.TextSize = 12
+		ligne.Font = Enum.Font.Gotham
+		ligne.Text = (obtenu and "[OK] " or "[ ] ") .. trophee.nom
+		ligne.TextXAlignment = Enum.TextXAlignment.Left
+		ligne.Parent = vitrineTrophees
+	end
+end
+
+boutonReclamer.MouseButton1Click:Connect(function()
+	demanderProgression("quete")
+end)
+
+-- ============================================================ Panneau personnalisation
+local cadrePersonnaliser, titrePersonnaliser = creerCadre(430, 452)
+titrePersonnaliser.Text = "Personnalisation"
+
+local labelSelection = Instance.new("TextLabel")
+labelSelection.Size = UDim2.new(1, -24, 0, 22)
+labelSelection.Position = UDim2.new(0, 12, 0, 34)
+labelSelection.BackgroundTransparency = 1
+labelSelection.TextColor3 = Color3.fromRGB(120, 220, 255)
+labelSelection.TextSize = 14
+labelSelection.Font = Enum.Font.GothamBold
+labelSelection.Text = "Aucun batiment : achete-en un d'abord !"
+labelSelection.Parent = cadrePersonnaliser
+
+local mesBatiments = {}
+local selection = 1
+
+local fonctionChargerListe
+
+local function demanderPerso(action, argument)
+	local batiment = mesBatiments[selection]
+	local ok, resultat = pcall(function()
+		return RemotePersonnaliser:InvokeServer(action, batiment and batiment.index, argument)
+	end)
+	if ok and resultat then
+		afficherNotification(resultat.message or "Effectue !", resultat.ok ~= false)
+		if fonctionChargerListe then
+			fonctionChargerListe()
+		end
+	end
+end
+
+local boutonPrecedent = Instance.new("TextButton")
+boutonPrecedent.Size = UDim2.new(0, 50, 0, 24)
+boutonPrecedent.Position = UDim2.new(0, 12, 0, 58)
+boutonPrecedent.BackgroundColor3 = Color3.fromRGB(60, 70, 90)
+boutonPrecedent.TextColor3 = Color3.fromRGB(235, 240, 250)
+boutonPrecedent.TextSize = 14
+boutonPrecedent.Font = Enum.Font.GothamBold
+boutonPrecedent.Text = "<"
+boutonPrecedent.BorderSizePixel = 0
+boutonPrecedent.Parent = cadrePersonnaliser
+arrondir(boutonPrecedent, 6)
+
+local boutonSuivant = Instance.new("TextButton")
+boutonSuivant.Size = UDim2.new(0, 50, 0, 24)
+boutonSuivant.Position = UDim2.new(1, -62, 0, 58)
+boutonSuivant.BackgroundColor3 = Color3.fromRGB(60, 70, 90)
+boutonSuivant.TextColor3 = Color3.fromRGB(235, 240, 250)
+boutonSuivant.TextSize = 14
+boutonSuivant.Font = Enum.Font.GothamBold
+boutonSuivant.Text = ">"
+boutonSuivant.BorderSizePixel = 0
+boutonSuivant.BorderSizePixel = 0
+boutonSuivant.Parent = cadrePersonnaliser
+arrondir(boutonSuivant, 6)
+
+local labelCouleur = Instance.new("TextLabel")
+labelCouleur.Size = UDim2.new(1, -24, 0, 16)
+labelCouleur.Position = UDim2.new(0, 12, 0, 86)
+labelCouleur.BackgroundTransparency = 1
+labelCouleur.TextColor3 = Color3.fromRGB(255, 215, 90)
+labelCouleur.TextSize = 12
+labelCouleur.Font = Enum.Font.GothamBold
+labelCouleur.Text = "Couleur du batiment"
+labelCouleur.Parent = cadrePersonnaliser
+
+local couleursPredefinies = {220, 30, 60, 100, 150, 190, 260, 320}
+for i, teinte in ipairs(couleursPredefinies) do
+	local pastille = Instance.new("TextButton")
+	pastille.Size = UDim2.new(1 / 8, -6, 0, 22)
+	pastille.Position = UDim2.new((i - 1) / 8, 4, 0, 104)
+	pastille.BackgroundColor3 = Color3.fromHSV(teinte / 255, 0.75, 0.95)
+	pastille.Text = ""
+	pastille.BorderSizePixel = 0
+	pastille.Parent = cadrePersonnaliser
+	arrondir(pastille, 4)
+	pastille.MouseButton1Click:Connect(function()
+		demanderPerso("couleur", teinte)
+	end)
+end
+
+local labelSkin = Instance.new("TextLabel")
+labelSkin.Size = UDim2.new(1, -24, 0, 16)
+labelSkin.Position = UDim2.new(0, 12, 0, 132)
+labelSkin.BackgroundTransparency = 1
+labelSkin.TextColor3 = Color3.fromRGB(255, 215, 90)
+labelSkin.TextSize = 12
+labelSkin.Font = Enum.Font.GothamBold
+labelSkin.Text = "Skins (20k) et amenagements"
+labelSkin.Parent = cadrePersonnaliser
+
+local boutonsSkin = {}
+for i, nomSkin in ipairs({"Classique", "Moderne", "Futuriste"}) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1 / 3, -12, 0, 24)
+	b.Position = UDim2.new((i - 1) / 3, 8, 0, 150)
+	b.BackgroundColor3 = Color3.fromRGB(90, 110, 150)
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.TextSize = 12
+	b.Font = Enum.Font.GothamBold
+	b.Text = nomSkin
+	b.BorderSizePixel = 0
+	b.Parent = cadrePersonnaliser
+	arrondir(b, 6)
+	b.MouseButton1Click:Connect(function()
+		demanderPerso("skin", i)
+	end)
+	table.insert(boutonsSkin, b)
+end
+
+local function creerBoutonPerso(texte, y, x, largeur, couleur, rappel)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, largeur, 0, 24)
+	b.Position = UDim2.new(0, x, 0, y)
+	b.BackgroundColor3 = couleur
+	b.TextColor3 = Color3.fromRGB(255, 255, 255)
+	b.TextSize = 12
+	b.Font = Enum.Font.GothamBold
+	b.Text = texte
+	b.BorderSizePixel = 0
+	b.Parent = cadrePersonnaliser
+	arrondir(b, 6)
+	b.MouseButton1Click:Connect(rappel)
+	return b
+end
+
+creerBoutonPerso("Jardin 15k (+8%)", 178, 12, 196, Color3.fromRGB(80, 160, 80), function()
+	demanderPerso("addon", "jardin")
+end)
+creerBoutonPerso("Piscine 30k (+15%)", 178, 220, 196, Color3.fromRGB(60, 150, 220), function()
+	demanderPerso("addon", "piscine")
+end)
+creerBoutonPerso("Condo VIP 250k (+20%)", 206, 12, 196, Color3.fromRGB(170, 120, 220), function()
+	demanderPerso("addon", "vip")
+end)
+creerBoutonPerso("Decoration saison 10k", 206, 220, 196, Color3.fromRGB(220, 120, 60), function()
+	demanderPerso("addon", "deco")
+end)
+
+local champNom = Instance.new("TextBox")
+champNom.Size = UDim2.new(1, -24, 0, 24)
+champNom.Position = UDim2.new(0, 12, 0, 234)
+champNom.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+champNom.TextColor3 = Color3.fromRGB(235, 240, 250)
+champNom.PlaceholderText = "Nommer ce batiment (visible par tous)"
+champNom.TextSize = 13
+champNom.Font = Enum.Font.Gotham
+champNom.ClearTextOnFocus = false
+champNom.BorderSizePixel = 0
+champNom.Parent = cadrePersonnaliser
+arrondir(champNom, 6)
+
+local boutonNom = Instance.new("TextButton")
+boutonNom.Size = UDim2.new(1, -24, 0, 22)
+boutonNom.Position = UDim2.new(0, 12, 0, 260)
+boutonNom.BackgroundColor3 = Color3.fromRGB(70, 130, 180)
+boutonNom.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonNom.TextSize = 12
+boutonNom.Font = Enum.Font.GothamBold
+boutonNom.Text = "Valider le nom"
+boutonNom.BorderSizePixel = 0
+boutonNom.Parent = cadrePersonnaliser
+arrondir(boutonNom, 6)
+boutonNom.MouseButton1Click:Connect(function()
+	demanderPerso("nom", champNom.Text)
+end)
+
+local champPub = Instance.new("TextBox")
+champPub.Size = UDim2.new(1, -24, 0, 24)
+champPub.Position = UDim2.new(0, 12, 0, 286)
+champPub.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+champPub.TextColor3 = Color3.fromRGB(235, 240, 250)
+champPub.PlaceholderText = "Panneau publicitaire (ex : VENTE DE PIZZA)"
+champPub.TextSize = 13
+champPub.Font = Enum.Font.Gotham
+champPub.ClearTextOnFocus = false
+champPub.BorderSizePixel = 0
+champPub.Parent = cadrePersonnaliser
+arrondir(champPub, 6)
+
+local boutonPub = Instance.new("TextButton")
+boutonPub.Size = UDim2.new(1, -24, 0, 22)
+boutonPub.Position = UDim2.new(0, 12, 0, 312)
+boutonPub.BackgroundColor3 = Color3.fromRGB(70, 130, 180)
+boutonPub.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonPub.TextSize = 12
+boutonPub.Font = Enum.Font.GothamBold
+boutonPub.Text = "Valider le panneau"
+boutonPub.BorderSizePixel = 0
+boutonPub.Parent = cadrePersonnaliser
+arrondir(boutonPub, 6)
+boutonPub.MouseButton1Click:Connect(function()
+	demanderPerso("panneau", champPub.Text)
+end)
+
+local labelPerso = Instance.new("TextLabel")
+labelPerso.Size = UDim2.new(1, -24, 0, 16)
+labelPerso.Position = UDim2.new(0, 12, 0, 338)
+labelPerso.BackgroundTransparency = 1
+labelPerso.TextColor3 = Color3.fromRGB(255, 215, 90)
+labelPerso.TextSize = 12
+labelPerso.Font = Enum.Font.GothamBold
+labelPerso.Text = "Ton look et tes vehicules"
+labelPerso.Parent = cadrePersonnaliser
+
+local function demanderPersoSansBatiment(action, argument)
+	local ok, resultat = pcall(function()
+		return RemotePersonnaliser:InvokeServer(action, nil, argument)
+	end)
+	if ok and resultat then
+		afficherNotification(resultat.message or "Effectue !", resultat.ok ~= false)
+	end
+end
+
+creerBoutonPerso("Tenue doree 100k", 356, 12, 128, Color3.fromRGB(190, 160, 60), function()
+	demanderPersoSansBatiment("tenue", "doree")
+end)
+creerBoutonPerso("Emeraude 100k", 356, 146, 128, Color3.fromRGB(60, 180, 110), function()
+	demanderPersoSansBatiment("tenue", "emeraude")
+end)
+creerBoutonPerso("Rubis 100k", 356, 280, 128, Color3.fromRGB(200, 70, 100), function()
+	demanderPersoSansBatiment("tenue", "rubis")
+end)
+creerBoutonPerso("Sportive 30k", 384, 12, 128, Color3.fromRGB(180, 60, 60), function()
+	demanderPersoSansBatiment("voiture", "sportive")
+end)
+creerBoutonPerso("Limousine 60k", 384, 146, 128, Color3.fromRGB(70, 70, 80), function()
+	demanderPersoSansBatiment("voiture", "limousine")
+end)
+creerBoutonPerso("Electrique 45k", 384, 280, 128, Color3.fromRGB(60, 140, 220), function()
+	demanderPersoSansBatiment("voiture", "electrique")
+end)
+creerBoutonPerso("Helicoptere 500k (vole avec G)", 412, 12, 404, Color3.fromRGB(70, 90, 140), function()
+	demanderPersoSansBatiment("helico")
+end)
+
+fonctionChargerListe = function()
+	local ok, resultat = pcall(function()
+		return RemotePersonnaliser:InvokeServer("liste")
+	end)
+	if not ok or not resultat or not resultat.ok then
+		return
+	end
+	mesBatiments = resultat.batiments or {}
+	if #mesBatiments == 0 then
+		labelSelection.Text = "Aucun batiment : achete-en un d'abord !"
+		return
+	end
+	selection = math.clamp(selection, 1, #mesBatiments)
+	local b = mesBatiments[selection]
+	local extras = {}
+	for cle in pairs(b.addons or {}) do
+		table.insert(extras, cle)
+	end
+	labelSelection.Text = string.format("Batiment %d/%d : %s (niv. %d)%s",
+		selection, #mesBatiments, tostring(b.nom), b.niveau or 1,
+		#extras > 0 and ("  [" .. table.concat(extras, ", ") .. "]") or "")
+end
+
+boutonPrecedent.MouseButton1Click:Connect(function()
+	if #mesBatiments > 0 then
+		selection = selection == 1 and #mesBatiments or selection - 1
+		fonctionChargerListe()
+	end
+end)
+
+boutonSuivant.MouseButton1Click:Connect(function()
+	if #mesBatiments > 0 then
+		selection = selection == #mesBatiments and 1 or selection + 1
+		fonctionChargerListe()
+	end
+end)
+
+-- ============================================================ Navigation v3
+table.insert(cadres, cadreProgression)
+table.insert(cadres, cadrePersonnaliser)
+
+boutonProgression.MouseButton1Click:Connect(function()
+	basculer(cadreProgression)
+	if cadreProgression.Visible then
+		fonctionRafraichirProgression()
+	end
+end)
+
+boutonPerso.MouseButton1Click:Connect(function()
+	basculer(cadrePersonnaliser)
+	if cadrePersonnaliser.Visible then
+		selection = 1
+		fonctionChargerListe()
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(3)
+		if cadreProgression.Visible then
+			fonctionRafraichirProgression()
+		end
+	end
+end)
+
+-- ============================================================ Effets visuels v3
+local camera = workspace.CurrentCamera
+
+RemoteEffet.OnClientEvent:Connect(function(typeEffet)
+	if typeEffet == "confettis" or typeEffet == "feuartifice" then
+		local perso = joueur.Character
+		local racine = perso and perso:FindFirstChild("HumanoidRootPart")
+		if not racine then
+			return
+		end
+		for i = 1, 14 do
+			local confetti = Instance.new("Part")
+			confetti.Anchored = true
+			confetti.CanCollide = false
+			confetti.Size = Vector3.new(0.4, 0.4, 0.4)
+			confetti.Color = Color3.fromHSV(math.random(), 0.85, 1)
+			confetti.Material = typeEffet == "feuartifice" and Enum.Material.Neon or Enum.Material.SmoothPlastic
+			confetti.CFrame = racine.CFrame * CFrame.new(math.random(-8, 8), typeEffet == "feuartifice" and -2 or 12, math.random(-8, 8))
+			confetti.Parent = workspace
+			local animation = TweenService:Create(confetti, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Position = confetti.Position + Vector3.new(math.random(-10, 10), typeEffet == "feuartifice" and math.random(15, 30) or math.random(-6, -14), math.random(-10, 10)),
+				Transparency = 1,
+			})
+			animation:Play()
+			game:GetService("Debris"):AddItem(confetti, 1.5)
+		end
+	elseif typeEffet == "seisme" then
+		task.spawn(function()
+			local humain = joueur.Character and joueur.Character:FindFirstChildOfClass("Humanoid")
+			for i = 1, 16 do
+				camera.CFrame = camera.CFrame * CFrame.new(math.random(-12, 12) / 10, math.random(-12, 12) / 10, 0)
+				task.wait(0.05)
+			end
+		end)
+	end
+end)
+
+-- ============================================================ Vol en helicoptere (touche G)
+task.spawn(function()
+	local UserInputService = game:GetService("UserInputService")
+	local RunService = game:GetService("RunService")
+	local enVol = false
+
+	local function attacherVol()
+		if enVol then
+			return
+		end
+		enVol = true
+		task.spawn(function()
+			local perso = joueur.Character
+			local racine = perso and perso:FindFirstChild("HumanoidRootPart")
+			local humain = perso and perso:FindFirstChildOfClass("Humanoid")
+			if not racine or not humain then
+				enVol = false
+				return
+			end
+			humain.PlatformStand = false
+			local corpsGyro = Instance.new("BodyGyro")
+			corpsGyro.MaxTorque = Vector3.new(400000, 400000, 400000)
+			corpsGyro.D = 100
+			corpsGyro.CFrame = racine.CFrame
+			corpsGyro.Parent = racine
+			local corpsVol = Instance.new("BodyVelocity")
+			corpsVol.MaxForce = Vector3.new(400000, 400000, 400000)
+			corpsVol.Velocity = Vector3.new(0, 0, 0)
+			corpsVol.Parent = racine
+			while enVol and joueur.Character and racine.Parent do
+				local direction = Vector3.new(0, 0, 0)
+				if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+					direction = direction + camera.CFrame.LookVector
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+					direction = direction - camera.CFrame.LookVector
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+					direction = direction - camera.CFrame.RightVector
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+					direction = direction + camera.CFrame.RightVector
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+					direction = direction + Vector3.new(0, 1, 0)
+				end
+				if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+					direction = direction - Vector3.new(0, 1, 0)
+				end
+				corpsVol.Velocity = direction * 55
+				corpsGyro.CFrame = CFrame.new(racine.Position, racine.Position + camera.CFrame.LookVector)
+				RunService.RenderStepped:Wait()
+			end
+			corpsGyro:Destroy()
+			corpsVol:Destroy()
+		end)
+	end
+
+	UserInputService.InputBegan:Connect(function(entree, traite)
+		if traite then
+			return
+		end
+		if entree.KeyCode == Enum.KeyCode.G then
+			if not joueur:GetAttribute("PeutVoler") then
+				afficherNotification("Achete l'helicoptere (500k, panneau Personnaliser) pour voler !", false)
+				return
+			end
+			if enVol then
+				enVol = false
+				afficherNotification("Helicoptere : vol arrete.", false)
+			else
+				afficherNotification("Helicoptere : ZQSD/WASD + Espace pour monter, Maj pour descendre.", true)
+				attacherVol()
+			end
+		end
+	end)
 end)

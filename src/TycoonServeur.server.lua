@@ -16,6 +16,11 @@ local RemoteBanque = remotes:WaitForChild("Banque")
 local RemoteFiscalite = remotes:WaitForChild("Fiscalite")
 local RemoteEnchere = remotes:WaitForChild("Enchere")
 local RemoteInfoMonde = remotes:WaitForChild("InfoMonde")
+local RemoteProgression = remotes:WaitForChild("Progression")
+local RemotePersonnaliser = remotes:WaitForChild("Personnaliser")
+local RemoteEffet = remotes:WaitForChild("Effet")
+local BadgeService = game:GetService("BadgeService")
+local TextService = game:GetService("TextService")
 
 -- ============================================================ Constantes
 local NIVEAU_MAX = 5
@@ -96,6 +101,15 @@ local CODES_PROMO = {
 local donneesJoueurs = {}
 local parcelles = {}
 local creerBoutiques -- declare anticipe : defini dans la suite du script
+
+-- Declarations anticipees v3 (assignees en fin de script)
+local appliquerPersonnalisation
+local gagnerXP
+local verifierTrophees
+local tauxReventeActuel
+local initialiserProgression
+local declencherIncendie
+local PETS, MONTURES, TENUES, STYLES_VOITURE, TROPHEES, TITRES, PALIERS_RICHESSE
 
 local etatMonde = {
 	tempsTotal = 0,
@@ -203,6 +217,9 @@ local function multiplicateurRevenu(donnees)
 	end
 	mult = mult * etatMonde.marche.mult
 	mult = mult * multiplicateurSoiree()
+	if etatMonde.evenement and etatMonde.evenement.type == "touristes" and os.clock() < etatMonde.evenement.expire and donnees.speciale == "stade" then
+		mult = mult * 1.5 -- les touristes se ruent aussi sur le stade
+	end
 	if donnees.speciale == "stade" and estSamedi() then
 		mult = mult * 3
 	end
@@ -211,6 +228,54 @@ local function multiplicateurRevenu(donnees)
 	end
 	if donnees.typeIndex and donnees.typeIndex ~= 9 and usineVoisine(donnees) then
 		mult = mult * 0.85
+	end
+
+	-- ======== v3 : evenements, progression et personnalisation
+	-- Manifestation : quartier bloque
+	if etatMonde.manifestation and os.clock() < etatMonde.manifestation.expire then
+		if math.ceil((donnees.index or 1) / 6) == etatMonde.manifestation.ligne then
+			return 0
+		end
+	end
+	-- Vague de touristes : loyers x3
+	if etatMonde.evenement and etatMonde.evenement.type == "touristes" and os.clock() < etatMonde.evenement.expire then
+		mult = mult * 3
+	end
+	-- Celebrite : les parcelles voisines du centre gagnent +50 %
+	if etatMonde.celebrite and os.clock() < etatMonde.celebrite.expire then
+		local delta = math.abs((donnees.index or 0) - etatMonde.celebrite.centre)
+		if delta == 1 or delta == 6 then
+			mult = mult * 1.5
+		end
+	end
+	if proprietaire then
+		local d = donneesJoueurs[proprietaire.UserId]
+		if d then
+			-- Boost x2 achetable
+			if d.boostFin and os.clock() < d.boostFin then
+				mult = mult * 2
+			end
+			-- Pet actif
+			if d.pet == "chien" then
+				mult = mult * 1.05
+			elseif d.pet == "hibou" then
+				mult = mult * 1.12
+			end
+			-- Competence loyer (+10 %/point)
+			local comp = d.competences or {}
+			mult = mult * (1 + 0.10 * (comp.loyer or 0))
+		end
+	end
+	-- Amenagements exterieurs
+	local addons = donnees.addons or {}
+	if addons.jardin then
+		mult = mult * 1.08
+	end
+	if addons.piscine then
+		mult = mult * 1.15
+	end
+	if addons.vip then
+		mult = mult * 1.20
 	end
 	return mult
 end
@@ -456,6 +521,10 @@ local function creerBatiment(donnees)
 
 	modele.Parent = ville
 	donnees.batiment = modele
+	-- v3 : reapplique couleur/skin/nom/panneau/amenagements sauvegardes
+	if appliquerPersonnalisation then
+		appliquerPersonnalisation(donnees)
+	end
 end
 
 -- ============================================================ Batiments speciaux (stade, port, parc, aeroport, centre commercial)
@@ -576,6 +645,10 @@ local function creerBatimentSpecial(donnees)
 
 	modele.Parent = ville
 	donnees.batiment = modele
+	-- v3 : reapplique couleur/skin/nom/panneau/amenagements sauvegardes
+	if appliquerPersonnalisation then
+		appliquerPersonnalisation(donnees)
+	end
 end
 
 -- ============================================================ Animations (coaster, avion, cargos)
@@ -995,6 +1068,19 @@ local function acheter(joueur, donnees)
 	appliquerEtats(donnees)
 	majPanneau(donnees)
 	notifier(joueur, "Tu as achete " .. t.nom .. " pour " .. formatMontant(prix) .. " $ !", true)
+	-- v3 : XP, quete et trophees
+	if gagnerXP then
+		gagnerXP(joueur, 15)
+	end
+	if d.quete and d.quete.type == "acheter" and not d.quete.faite and os.date("%j") == d.quete.jour then
+		d.quete.progression = (d.quete.progression or 0) + 1
+		if d.quete.progression >= d.quete.objectif then
+			notifier(joueur, "Quete accomplie ! Ouvre le panneau Progression pour la reclamer.", true)
+		end
+	end
+	if verifierTrophees then
+		verifierTrophees(joueur)
+	end
 end
 
 local function collecter(joueur, donnees)
@@ -1007,6 +1093,12 @@ local function collecter(joueur, donnees)
 		return
 	end
 	if donnees.proprietaire ~= joueur and donnees.coproprietaire ~= joueur then
+		return
+	end
+	-- v3 : manifestation bloque la collecte du quartier
+	if etatMonde.manifestation and os.clock() < etatMonde.manifestation.expire
+		and math.ceil((donnees.index or 1) / 6) == etatMonde.manifestation.ligne then
+		notifier(joueur, "Une manifestation bloque ce quartier ! Reviens dans " .. math.ceil(etatMonde.manifestation.expire - os.clock()) .. " s.", false)
 		return
 	end
 	local montant = math.floor(donnees.loyer)
@@ -1039,6 +1131,37 @@ local function collecter(joueur, donnees)
 		donnees.loyer = donnees.loyer - montant
 		definirArgent(joueur, d.argent + montant)
 		notifier(joueur, "+" .. formatMontant(montant) .. " $ de loyer collecte !", true)
+	end
+	-- v3 : streak de collecte, XP, quete
+	local maintenant = os.clock()
+	if d.streak and maintenant - (d.streak.dernier or 0) < 300 then
+		d.streak.nombre = (d.streak.nombre or 0) + 1
+		local bonus = math.floor(montant * 0.05 * math.min(d.streak.nombre, 20))
+		if bonus > 0 then
+			definirArgent(joueur, d.argent + bonus)
+		end
+		if d.streak.nombre % 5 == 0 then
+			notifier(joueur, "Streak de collecte x" .. d.streak.nombre .. " ! Bonus +" .. formatMontant(bonus) .. " $", true)
+		end
+	else
+		d.streak = d.streak or {nombre = 0, dernier = 0}
+		d.streak.nombre = 1
+	end
+	d.streak.dernier = maintenant
+	if gagnerXP then
+		gagnerXP(joueur, 5)
+	end
+	if d.quete and d.quete.type == "collecter" and not d.quete.faite and os.date("%j") == d.quete.jour then
+		d.quete.progression = (d.quete.progression or 0) + 1
+		if d.quete.progression >= d.quete.objectif then
+			notifier(joueur, "Quete accomplie ! Ouvre le panneau Progression pour la reclamer.", true)
+		end
+	end
+	if donnees.speciale == "stade" and estSamedi() then
+		d.stadeSamediFait = true
+	end
+	if verifierTrophees then
+		verifierTrophees(joueur)
 	end
 	majPanneau(donnees)
 end
@@ -1110,6 +1233,13 @@ local function ameliorer(joueur, donnees)
 	appliquerEtats(donnees)
 	majPanneau(donnees)
 	notifier(joueur, t.nom .. " ameliore au niveau " .. donnees.niveau .. " ! Revenu : " .. formatMontant(revenuParcelle(donnees)) .. " $/min", true)
+	-- v3 : XP et trophees
+	if gagnerXP then
+		gagnerXP(joueur, 10)
+	end
+	if verifierTrophees then
+		verifierTrophees(joueur)
+	end
 end
 
 local function vendre(joueur, donnees)
@@ -1120,7 +1250,8 @@ local function vendre(joueur, donnees)
 	if donnees.etat ~= "possede" or donnees.proprietaire ~= joueur then
 		return
 	end
-	local remboursement = math.floor(donnees.investi * TAUX_REVENTE)
+	local taux = tauxReventeActuel and tauxReventeActuel(joueur) or TAUX_REVENTE
+	local remboursement = math.floor(donnees.investi * taux)
 	definirArgent(joueur, d.argent + remboursement)
 	notifier(joueur, "Tu as vendu " .. defParcelle(donnees).nom .. " pour " .. formatMontant(remboursement) .. " $.", true)
 	libererParcelle(donnees)
@@ -1396,8 +1527,14 @@ task.spawn(function()
 		-- Marche immobilier dynamique (toutes les 10 s) + inflation
 		if etatMonde.tempsTotal % 10 == 0 then
 			local m = etatMonde.marche
-			m.mult = m.mult + (math.random() - 0.5) * 0.15 + (1 - m.mult) * 0.05
-			m.mult = math.clamp(m.mult, 0.6, 1.8)
+			local effondrementActif = etatMonde.evenement and etatMonde.evenement.type == "effondrement" and os.clock() < etatMonde.evenement.expire
+			if effondrementActif then
+				m.mult = 0.6 -- marche en chute libre pendant l'effondrement
+				m.etat = "Crise"
+			else
+				m.mult = m.mult + (math.random() - 0.5) * 0.15 + (1 - m.mult) * 0.05
+				m.mult = math.clamp(m.mult, 0.6, 1.8)
+			end
 			if m.mult < 0.85 then
 				m.etat = "Crise"
 			elseif m.mult > 1.2 then
@@ -1619,6 +1756,8 @@ task.spawn(function()
 				inflation = etatMonde.inflation,
 				enchere = enchereInfo,
 				fiscalite = fiscalInfo,
+				evenement = etatMonde.evenement and etatMonde.evenement.type,
+				evenementFin = etatMonde.evenement and math.max(0, math.floor(etatMonde.evenement.expire - os.clock())),
 			})
 		end
 	end
@@ -1642,6 +1781,9 @@ task.spawn(function()
 					notifier(proprietaire, "Un incendie a eclate (" .. defParcelle(donnees).nom .. ") : tes pompiers l'ont maitrise !", true)
 				elseif obtenirDonnees(proprietaire) and obtenirDonnees(proprietaire).assurance then
 					notifier(proprietaire, "Un incendie a eclate (" .. defParcelle(donnees).nom .. ") : ton assurance couvre les degats !", true)
+				elseif declencherIncendie then
+					-- v3 : incendie avec extincteur manuel (20 s pour eteindre)
+					declencherIncendie(donnees)
 				else
 					if donnees.niveau > 1 then
 						donnees.niveau = donnees.niveau - 1
@@ -1674,6 +1816,34 @@ local function restaurerParcelles(joueur, parcellesSauvegardees)
 		local index = tonumber(indexTexte)
 		local donnees = parcelles[index]
 		if donnees and donnees.etat == "libre" then
+			-- v3 : recharge la personnalisation avant la creation du batiment
+			donnees.addons = nil
+			donnees.couleur = nil
+			donnees.skin = nil
+			donnees.nomCustom = nil
+			donnees.panneauAd = nil
+			if info.jardin or info.piscine or info.vip or info.deco then
+				donnees.addons = {}
+				donnees.addons.jardin = info.jardin or nil
+				donnees.addons.piscine = info.piscine or nil
+				donnees.addons.vip = info.vip or nil
+				donnees.addons.deco = info.deco or nil
+			end
+			if info.nm then
+				donnees.nomCustom = info.nm
+			end
+			if info.ad then
+				donnees.panneauAd = info.ad
+			end
+			if info.sk then
+				donnees.skin = info.sk
+			end
+			if info.c then
+				local r, g, b = tostring(info.c):match("([%d%.eE%-]+),([%d%.eE%-]+),([%d%.eE%-]+)")
+				if r and g and b then
+					donnees.couleur = Color3.new(tonumber(r), tonumber(g), tonumber(b))
+				end
+			end
 			if donnees.speciale == "aeroport" then
 				if (tonumber(info.ph) or 0) > 0 then
 					donnees.etat = "possede"
@@ -1822,6 +1992,26 @@ local function sauvegarder(joueur)
 			end
 			if donnees.coproprietaire then
 				info.co = donnees.coproprietaire.UserId
+			end
+			-- v3 : personnalisation et amenagements
+			if donnees.couleur then
+				info.c = tostring(donnees.couleur.R) .. "," .. tostring(donnees.couleur.G) .. "," .. tostring(donnees.couleur.B)
+			end
+			if donnees.skin then
+				info.sk = donnees.skin
+			end
+			if donnees.nomCustom then
+				info.nm = donnees.nomCustom
+			end
+			if donnees.panneauAd then
+				info.ad = donnees.panneauAd
+			end
+			if donnees.addons then
+				for cle, valeur in pairs(donnees.addons) do
+					if valeur then
+						info[cle] = true
+					end
+				end
 			end
 			parcellesSauvegardees[tostring(donnees.index)] = info
 		end
@@ -2158,4 +2348,1143 @@ RemoteEnchere.OnServerInvoke = function(joueur)
 	enchere.encherisseur = joueur
 	enchere.offre = offreMin
 	return {ok = true, message = "Offre de " .. formatMontant(offreMin) .. " $ enregistree !", offre = offreMin}
+end
+
+-- ============================================================ v3 : evenements, progression, personnalisation
+
+-- ---------- Catalogues
+PETS = {
+	{nom = "chien", label = "Chien de garde", prix = 50000, bonus = "+5 % de loyer"},
+	{nom = "hibou", label = "Hibou comptable", prix = 200000, bonus = "+12 % de loyer"},
+}
+MONTURES = {
+	{nom = "velo", label = "Velo", prix = 10000, vitesse = 22},
+	{nom = "scooter", label = "Scooter", prix = 75000, vitesse = 28},
+}
+TENUES = {
+	{nom = "doree", label = "Tenue doree", prix = 100000, couleur = Color3.fromRGB(255, 215, 0)},
+	{nom = "emeraude", label = "Tenue emeraude", prix = 100000, couleur = Color3.fromRGB(60, 220, 130)},
+	{nom = "rubis", label = "Tenue rubis", prix = 100000, couleur = Color3.fromRGB(230, 50, 90)},
+}
+STYLES_VOITURE = {
+	{nom = "sportive", label = "Sportive rouge", prix = 30000, couleur = Color3.fromRGB(200, 40, 40), vitesse = 40},
+	{nom = "limousine", label = "Limousine noire", prix = 60000, couleur = Color3.fromRGB(30, 30, 35), vitesse = 32},
+	{nom = "electrique", label = "Electrique bleue", prix = 45000, couleur = Color3.fromRGB(60, 160, 240), vitesse = 36},
+}
+TITRES = {
+	{seuil = 0, nom = "Proprietaire"},
+	{seuil = 500000, nom = "Magnat"},
+	{seuil = 5000000, nom = "Baron de l'immobilier"},
+	{seuil = 20000000, nom = "Empereur Immobilier"},
+}
+PALIERS_RICHESSE = {
+	{montant = 1000000, texte = "1M $"},
+	{montant = 10000000, texte = "10M $"},
+	{montant = 50000000, texte = "50M $"},
+	{montant = 100000000, texte = "100M $"},
+}
+TROPHEES = {
+	{cle = "premiersPas", nom = "Premiers pas", desc = "Posseder ton premier batiment"},
+	{cle = "portefeuille10", nom = "Grand portefeuille", desc = "Posseder 10 batiments"},
+	{cle = "millionnaire", nom = "Millionnaire", desc = "Atteindre 1M $"},
+	{cle = "multiMillionnaire", nom = "Multi-millionnaire", desc = "Atteindre 10M $"},
+	{cle = "gratteCiel", nom = "Touche au ciel", desc = "Posseder un gratte-ciel"},
+	{cle = "megapole", nom = "Empire urbain", desc = "Posseder une Megapole"},
+	{cle = "perfectionniste", nom = "Perfectionniste", desc = "Un batiment au niveau 5"},
+	{cle = "nouveauDepart", nom = "Nouveau depart", desc = "Se reincarner une fois"},
+	{cle = "amoureuxAnimaux", nom = "Amoureux des animaux", desc = "Adopter un pet"},
+	{cle = "stadeSamedi", nom = "Ambiance de match", desc = "Collecter le stade un Samedi"},
+}
+QUETES_MODELES = {
+	{type = "collecter", objectif = 5, texte = "Collecte 5 loyers", recompense = 15000},
+	{type = "acheter", objectif = 2, texte = "Achete 2 batiments", recompense = 25000},
+	{type = "collecter", objectif = 15, texte = "Collecte 15 loyers", recompense = 30000},
+}
+PRIX_MYSTERYBOX = 50000
+PRIX_BOOST = 20000
+PRIX_JARDIN = 15000
+PRIX_PISCINE = 30000
+PRIX_VIP = 250000
+PRIX_DECO = 10000
+PRIX_HELICO = 500000
+DUREE_BOOST = 600
+
+-- ---------- Helpers v3
+local function attribuerBadge(joueur, cle)
+	-- Les vrais badges Roblox doivent etre crees sur la page du jeu ; les ids
+	-- ci-dessous sont actives des que tu les crees (remplace 0 par l'id du badge).
+	local BADGE_IDS = {}
+	local id = BADGE_IDS[cle]
+	if not id or id == 0 then
+		return
+	end
+	pcall(function()
+		if not joueur:HasBadge(id) then
+			BadgeService:AwardBadge(joueur.UserId, id)
+		end
+	end)
+end
+
+local function filtrerTexte(joueur, texte)
+	texte = tostring(texte or ""):sub(1, 40)
+	if texte == "" then
+		return ""
+	end
+	local ok, resultat = pcall(function()
+		local filtre = TextService:FilterStringAsync(texte, joueur.UserId)
+		return filtre:GetNonChatStringForBroadcastAsync()
+	end)
+	if ok and resultat then
+		return resultat
+	end
+	return texte:gsub("[%c<>]", "")
+end
+
+local function calculerNiveau(xp)
+	return math.floor(math.sqrt((xp or 0) / 60)) + 1
+end
+
+local function titrePour(richesse)
+	local titre = TITRES[1].nom
+	for _, t in ipairs(TITRES) do
+		if richesse >= t.seuil then
+			titre = t.nom
+		end
+	end
+	return titre
+end
+
+local function richesseJoueur(d)
+	return (d.argent or 0) + (d.depot or 0) - (d.dette or 0)
+end
+
+local function compteBatiments(donneesJoueur, userId)
+	local total = 0
+	for _, donnees in ipairs(parcelles) do
+		if donnees.etat == "possede" and donnees.proprietaire and donnees.proprietaire.UserId == userId then
+			total = total + 1
+		end
+	end
+	return total
+end
+
+local function aTypeBatiment(donneesJoueur, userId, typeRecherche, niveauMin)
+	for _, donnees in ipairs(parcelles) do
+		if donnees.etat == "possede" and donnees.proprietaire and donnees.proprietaire.UserId == userId then
+			if donnees.typeIndex == typeRecherche and (donnees.niveau or 1) >= (niveauMin or 1) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+gagnerXP = function(joueur, montant)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return
+	end
+	local ancien = calculerNiveau(d.xp or 0)
+	d.xp = (d.xp or 0) + montant
+	local nouveau = calculerNiveau(d.xp)
+	local stats = joueur:FindFirstChild("leaderstats")
+	local valeurNiveau = stats and stats:FindFirstChild("Niveau")
+	if valeurNiveau then
+		valeurNiveau.Value = nouveau
+	end
+	if nouveau > ancien then
+		d.points = (d.points or 0) + (nouveau - ancien)
+		notifier(joueur, "NIVEAU " .. nouveau .. " ! +1 point de competence (panneau Progression).", true)
+		RemoteEffet:FireClient(joueur, "confettis")
+		attribuerBadge(joueur, "niveau" .. nouveau)
+	end
+end
+
+verifierTrophees = function(joueur)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return
+	end
+	d.trophees = d.trophees or {}
+	local conditions = {
+		premiersPas = compteBatiments(d, joueur.UserId) >= 1,
+		portefeuille10 = compteBatiments(d, joueur.UserId) >= 10,
+		millionnaire = richesseJoueur(d) >= 1000000,
+		multiMillionnaire = richesseJoueur(d) >= 10000000,
+		gratteCiel = aTypeBatiment(d, joueur.UserId, 7),
+		megapole = aTypeBatiment(d, joueur.UserId, 8),
+		perfectionniste = aTypeBatiment(d, joueur.UserId, 0, NIVEAU_MAX) or (function()
+			for _, donnees in ipairs(parcelles) do
+				if donnees.etat == "possede" and donnees.proprietaire and donnees.proprietaire.UserId == joueur.UserId and (donnees.niveau or 1) >= NIVEAU_MAX then
+					return true
+				end
+			end
+			return false
+		end)(),
+		nouveauDepart = (d.reincarnations or 0) >= 1,
+		amoureuxAnimaux = d.pet ~= nil,
+		stadeSamedi = d.stadeSamediFait == true,
+	}
+	for _, trophee in ipairs(TROPHEES) do
+		if not d.trophees[trophee.cle] and conditions[trophee.cle] then
+			d.trophees[trophee.cle] = true
+			notifier(joueur, "TROPHEE DEBLOQUE : " .. trophee.nom .. " (" .. trophee.desc .. ") !", true)
+			RemoteEffet:FireClient(joueur, "confettis")
+			attribuerBadge(joueur, trophee.cle)
+		end
+	end
+end
+
+tauxReventeActuel = function(joueur)
+	local taux = TAUX_REVENTE
+	local d = obtenirDonnees(joueur)
+	if d then
+		taux = taux + 0.10 * ((d.competences and d.competences.revente) or 0)
+	end
+	if etatMonde.evenement and etatMonde.evenement.type == "effondrement" and os.clock() < etatMonde.evenement.expire then
+		taux = 0.3 -- effondrement du marche : les prix de revente s'ecroulent
+	end
+	return math.min(taux, 1)
+end
+
+-- ---------- Personnalisation visuelle des batiments
+local SAISONS = {
+	[12] = "noel",
+	[10] = "halloween",
+}
+
+local saisonActuelle = SAISONS[tonumber(os.date("*t").month)] or nil
+
+local function appliquerSaison()
+	local mois = tonumber(os.date("*t").month)
+	saisonActuelle = SAISONS[mois] or nil
+	if saisonActuelle == "noel" then
+		Lighting.Ambient = Color3.fromRGB(90, 100, 130)
+		Lighting.OutdoorAmbient = Color3.fromRGB(120, 130, 160)
+		-- Sapin de Noel place principale
+		local sapin = Instance.new("Model")
+		sapin.Name = "SapinNoel"
+		local tronc = Instance.new("Part")
+		tronc.Anchored = true
+		tronc.Size = Vector3.new(2, 5, 2)
+		tronc.CFrame = CFrame.new(0, 3, -150)
+		tronc.Color = Color3.fromRGB(100, 70, 40)
+		tronc.Parent = sapin
+		for etage = 1, 4 do
+			local cone = Instance.new("Part")
+			cone.Anchored = true
+			cone.Shape = Enum.PartType.Ball
+			cone.Size = Vector3.new(14 - etage * 3, 4, 14 - etage * 3)
+			cone.CFrame = CFrame.new(0, 5 + etage * 3, -150)
+			cone.Color = Color3.fromRGB(40, 120, 60)
+			cone.Material = Enum.Material.Grass
+			cone.Parent = sapin
+		end
+		local etoile = Instance.new("Part")
+		etoile.Anchored = true
+		etoile.Shape = Enum.PartType.Ball
+		etoile.Size = Vector3.new(2, 2, 2)
+		etoile.CFrame = CFrame.new(0, 18, -150)
+		etoile.Color = Color3.fromRGB(255, 220, 80)
+		etoile.Material = Enum.Material.Neon
+		etoile.Parent = sapin
+		sapin.Parent = ville
+		-- Boules de neige decoratives flottantes
+		for i = 1, 40 do
+			local flocon = Instance.new("Part")
+			flocon.Anchored = true
+			flocon.CanCollide = false
+			flocon.Shape = Enum.PartType.Ball
+			flocon.Size = Vector3.new(0.6, 0.6, 0.6)
+			flocon.Color = Color3.fromRGB(255, 255, 255)
+			flocon.Material = Enum.Material.SmoothPlastic
+			flocon.CFrame = CFrame.new(math.random(-160, 160), math.random(20, 80), math.random(-160, 160))
+			flocon.Name = "FloconDecor"
+			flocon.Parent = workspace
+		end
+		for _, joueur in ipairs(Players:GetPlayers()) do
+			notifier(joueur, "Joyeux Noel ! La ville est enneigee et decoree.", true)
+		end
+	elseif saisonActuelle == "halloween" then
+		Lighting.Ambient = Color3.fromRGB(70, 40, 90)
+		Lighting.OutdoorAmbient = Color3.fromRGB(90, 50, 110)
+		Lighting.ClockTime = 19
+		for i = 1, 10 do
+			local citrouille = Instance.new("Part")
+			citrouille.Anchored = true
+			citrouille.Shape = Enum.PartType.Ball
+			citrouille.Size = Vector3.new(2.4, 2.4, 2.4)
+			citrouille.Color = Color3.fromRGB(240, 130, 30)
+			citrouille.Material = Enum.Material.SmoothPlastic
+			citrouille.CFrame = CFrame.new(math.random(-140, 140), 1.6, math.random(-140, 140))
+			citrouille.Name = "Citrouille"
+			citrouille.Parent = ville
+		end
+	end
+end
+task.spawn(function()
+	task.wait(2)
+	appliquerSaison()
+end)
+
+local SKINS = {
+	Classique = {materiau = Enum.Material.Brick, teinte = 0.9, fenetres = Color3.fromRGB(255, 220, 140)},
+	Moderne = {materiau = Enum.Material.SmoothPlastic, teinte = 1.15, fenetres = Color3.fromRGB(200, 230, 255)},
+	Futuriste = {materiau = Enum.Material.Neon, teinte = 1.3, fenetres = Color3.fromRGB(120, 255, 230)},
+}
+
+appliquerPersonnalisation = function(donnees)
+	local modele = donnees.batiment
+	if not modele then
+		return
+	end
+	local corps = modele:FindFirstChild("Corps")
+	local fenetres = modele:FindFirstChild("Fenetres")
+
+	-- Couleur personnalisée
+	if donnees.couleur and corps then
+		corps.Color = donnees.couleur
+	end
+	-- Skin (materiau + teinte)
+	if donnees.skin and SKINS[donnees.skin] and corps then
+		local skin = SKINS[donnees.skin]
+		corps.Material = skin.materiau
+		if not donnees.couleur then
+			local base = defParcelle(donnees)
+			if base then
+				corps.Color = Color3.new(
+					math.clamp(base.couleur.R * skin.teinte, 0, 1),
+					math.clamp(base.couleur.G * skin.teinte, 0, 1),
+					math.clamp(base.couleur.B * skin.teinte, 0, 1))
+			end
+		end
+		if fenetres then
+			fenetres.Color = skin.fenetres
+		end
+	end
+
+	-- Nettoie les anciens elements personnalises
+	for _, enfant in ipairs(modele:GetChildren()) do
+		if enfant.Name:sub(1, 6) == "Perso_" then
+			enfant:Destroy()
+		end
+	end
+	local position = donnees.position
+	local t = defParcelle(donnees)
+	local hauteur = t and ((t.hauteur or 10) * (1 + ((donnees.niveau or 1) - 1) * 0.15)) or 12
+
+	-- Nom personnalisé (visible par tous)
+	if donnees.nomCustom and corps then
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "Perso_Nom"
+		gui.Size = UDim2.new(0, 160, 0, 28)
+		gui.StudsOffsetWorldSpace = Vector3.new(0, hauteur + 4, 0)
+		gui.Adornee = corps
+		gui.Parent = corps
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(1, 0, 1, 0)
+		label.BackgroundTransparency = 1
+		label.TextColor3 = Color3.fromRGB(120, 220, 255)
+		label.TextSize = 14
+		label.Font = Enum.Font.GothamBold
+		label.Text = donnees.nomCustom
+		label.TextScaled = true
+		label.Parent = gui
+	end
+
+	-- Panneau publicitaire personnalisé
+	if donnees.panneauAd and donnees.panneauAd ~= "" then
+		local panneau = Instance.new("Part")
+		panneau.Name = "Perso_Panneau"
+		panneau.Anchored = true
+		panneau.Size = Vector3.new(8, 4, 0.6)
+		panneau.CFrame = CFrame.new(position + Vector3.new(0, hauteur + 4, 0))
+		panneau.Color = Color3.fromRGB(40, 44, 56)
+		panneau.Parent = modele
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Front
+		gui.CanvasSize = Vector2.new(400, 200)
+		gui.Parent = panneau
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.new(1, 0, 1, 0)
+		label.BackgroundColor3 = Color3.fromRGB(255, 240, 200)
+		label.TextColor3 = Color3.fromRGB(40, 44, 56)
+		label.TextSize = 16
+		label.Font = Enum.Font.GothamBold
+		label.TextWrapped = true
+		label.Text = donnees.panneauAd
+		label.Parent = gui
+	end
+
+	-- Amenagements exterieurs
+	local addons = donnees.addons or {}
+	if addons.jardin then
+		local jardin = Instance.new("Part")
+		jardin.Name = "Perso_Jardin"
+		jardin.Anchored = true
+		jardin.Size = Vector3.new(10, 0.4, 6)
+		jardin.CFrame = CFrame.new(position + Vector3.new(11, 1.1, 9))
+		jardin.Color = Color3.fromRGB(80, 170, 80)
+		jardin.Material = Enum.Material.Grass
+		jardin.Parent = modele
+	end
+	if addons.piscine then
+		local piscine = Instance.new("Part")
+		piscine.Name = "Perso_Piscine"
+		piscine.Anchored = true
+		piscine.Size = Vector3.new(8, 0.5, 5)
+		piscine.CFrame = CFrame.new(position + Vector3.new(-11, 1.15, 9))
+		piscine.Color = Color3.fromRGB(60, 160, 230)
+		piscine.Material = Enum.Material.Glass
+		piscine.Parent = modele
+	end
+	if addons.vip then
+		local salon = Instance.new("Part")
+		salon.Name = "Perso_VIP"
+		salon.Anchored = true
+		salon.Size = Vector3.new(10, 6, 8)
+		salon.CFrame = CFrame.new(position + Vector3.new(0, hauteur + 3.5, 0))
+		salon.Color = Color3.fromRGB(200, 170, 255)
+		salon.Material = Enum.Material.Glass
+		salon.Transparency = 0.55
+		salon.Parent = modele
+		local etiquete = Instance.new("BillboardGui")
+		etiquete.Name = "Perso_VIPLabel"
+		etiquete.Size = UDim2.new(0, 90, 0, 22)
+		etiquete.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+		etiquete.Adornee = salon
+		etiquete.Parent = salon
+		local texte = Instance.new("TextLabel")
+		texte.Size = UDim2.new(1, 0, 1, 0)
+		texte.BackgroundTransparency = 1
+		texte.TextColor3 = Color3.fromRGB(220, 180, 255)
+		texte.TextSize = 13
+		texte.Font = Enum.Font.GothamBold
+		texte.Text = "Salon VIP"
+		texte.Parent = etiquete
+	end
+	if addons.deco then
+		local deco = Instance.new("Part")
+		deco.Name = "Perso_Deco"
+		deco.Anchored = true
+		deco.CanCollide = false
+		deco.Shape = Enum.PartType.Ball
+		if saisonActuelle == "noel" then
+			deco.Size = Vector3.new(3, 1.5, 3)
+			deco.Color = Color3.fromRGB(255, 255, 255)
+			deco.Material = Enum.Material.Snow
+		elseif saisonActuelle == "halloween" then
+			deco.Size = Vector3.new(2, 2, 2)
+			deco.Color = Color3.fromRGB(240, 130, 30)
+		else
+			deco.Size = Vector3.new(2, 2, 2)
+			deco.Color = Color3.fromRGB(255, 100, 100)
+		end
+		deco.CFrame = CFrame.new(position + Vector3.new(0, hauteur + 2, 0))
+		deco.Parent = modele
+	end
+
+	-- Helicoptere personnel sur le toit du plus grand batiment
+	if donnees.helicoAffichee and donnees.batiment then
+		local heli = Instance.new("Model")
+		heli.Name = "Perso_Helico"
+		local corpsHeli = Instance.new("Part")
+		corpsHeli.Anchored = true
+		corpsHeli.Size = Vector3.new(7, 2.5, 3)
+		corpsHeli.Color = Color3.fromRGB(50, 60, 80)
+		corpsHeli.Material = Enum.Material.Metal
+		corpsHeli.CFrame = CFrame.new(position + Vector3.new(0, hauteur + 3, 0))
+		corpsHeli.Parent = heli
+		local rotor = Instance.new("Part")
+		rotor.Name = "Rotor"
+		rotor.Anchored = true
+		rotor.CanCollide = false
+		rotor.Size = Vector3.new(10, 0.2, 0.6)
+		rotor.Color = Color3.fromRGB(30, 30, 30)
+		rotor.CFrame = corpsHeli.CFrame * CFrame.new(0, 1.6, 0)
+		rotor.Parent = heli
+		heli.Parent = ville
+		local rotation = rotor
+		task.spawn(function()
+			while rotation.Parent do
+				rotation.CFrame = rotation.CFrame * CFrame.Angles(0, 0.35, 0)
+				task.wait(0.03)
+			end
+		end)
+	end
+end
+
+-- ---------- Incendie avec extincteur manuel (feature 21)
+declencherIncendie = function(donnees)
+	local proprietaire = donnees.proprietaire
+	if not proprietaire or not donnees.batiment then
+		return
+	end
+	local t = defParcelle(donnees)
+	local corps = donnees.batiment:FindFirstChild("Corps")
+	if not corps then
+		return
+	end
+	local feu = Instance.new("Part")
+	feu.Name = "Perso_Incendie"
+	feu.Anchored = true
+	feu.CanCollide = false
+	feu.Size = Vector3.new(5, 6, 5)
+	feu.Color = Color3.fromRGB(255, 120, 40)
+	feu.Material = Enum.Material.Neon
+	feu.Transparency = 0.3
+	feu.CFrame = corps.CFrame * CFrame.new(0, corps.Size.Y / 3, 0)
+	feu.Parent = donnees.batiment
+	local particules = Instance.new("Fire")
+	particules.Size = 8
+	particules.Heat = 15
+	particules.Parent = feu
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "PromptExtincteur"
+	prompt.ObjectText = "INCENDIE !"
+	prompt.ActionText = "Eteindre (extincteur)"
+	prompt.KeyboardKeyCode = Enum.KeyCode.R
+	prompt.HoldDuration = 1
+	prompt.MaxActivationDistance = 25
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = feu
+	notifier(proprietaire, "INCENDIE dans ton " .. t.nom .. " ! Cours l'eteindre (maintiens R) dans les 20 s, ou il perd un niveau !", false)
+	local eteint = false
+	prompt.Triggered:Connect(function(joueur)
+		if eteint then
+			return
+		end
+		eteint = true
+		feu:Destroy()
+		notifier(joueur, "Feu eteint avec l'extincteur ! " .. t.nom .. " est sauve !", true)
+		gagnerXP(joueur, 20)
+		if joueur == proprietaire then
+			verifierTrophees(joueur)
+		end
+	end)
+	task.delay(20, function()
+		if eteint then
+			return
+		end
+		if feu.Parent then
+			feu:Destroy()
+		end
+		local dProprietaire = obtenirDonnees(proprietaire)
+		if not dProprietaire or donnees.etat ~= "possede" then
+			return
+		end
+		if donnees.niveau > 1 then
+			donnees.niveau = donnees.niveau - 1
+			creerBatiment(donnees)
+			appliquerEtats(donnees)
+			majPanneau(donnees)
+			notifier(proprietaire, "L'incendie s'est propage... " .. t.nom .. " descend au niveau " .. donnees.niveau .. ".", false)
+		else
+			libererParcelle(donnees)
+			notifier(proprietaire, "L'incendie a detruit ton batiment... (Pense a l'assurance, a une caserne ou a l'extincteur !)", false)
+		end
+	end)
+end
+
+-- ---------- Evenements aleatoires du monde (features 22 a 26)
+task.spawn(function()
+	while true do
+		task.wait(90)
+		local de = math.random(100)
+		if de <= 12 then
+			-- Vague de touristes (feature 24)
+			etatMonde.evenement = {type = "touristes", expire = os.clock() + 300}
+			for _, joueur in ipairs(Players:GetPlayers()) do
+				notifier(joueur, "VAGUE DE TOURISTES ! Les loyers sont x3 pendant 5 minutes !", true)
+			end
+		elseif de <= 22 then
+			-- Manifestation (feature 23)
+			local ligne = math.random(4)
+			etatMonde.manifestation = {ligne = ligne, expire = os.clock() + 120}
+			for _, joueur in ipairs(Players:GetPlayers()) do
+				notifier(joueur, "MANIFESTATION dans le quartier " .. ligne .. " : collecte bloquee pendant 2 minutes !", false)
+			end
+			task.delay(125, function()
+				if etatMonde.manifestation then
+					etatMonde.manifestation = nil
+				end
+			end)
+		elseif de <= 30 then
+			-- Tremblement de terre (feature 22)
+			RemoteEffet:FireAllClients("seisme")
+			local touches = 0
+			for _, donnees in ipairs(parcelles) do
+				if touches >= 3 then
+					break
+				end
+				if donnees.etat == "possede" and donnees.proprietaire and math.random() < 0.25 then
+					if donnees.niveau > 1 then
+						donnees.niveau = donnees.niveau - 1
+						creerBatiment(donnees)
+						appliquerEtats(donnees)
+						majPanneau(donnees)
+						notifier(donnees.proprietaire, "TREMBLEMENT DE TERRE ! Ton " .. defParcelle(donnees).nom .. " descend au niveau " .. donnees.niveau .. ".", false)
+					end
+					touches = touches + 1
+				end
+			end
+			for _, joueur in ipairs(Players:GetPlayers()) do
+				notifier(joueur, "TREMBLEMENT DE TERRE ! La ville tremble...", false)
+			end
+		elseif de <= 38 then
+			-- Effondrement du marche (feature 25)
+			etatMonde.evenement = {type = "effondrement", expire = os.clock() + 180}
+			for _, joueur in ipairs(Players:GetPlayers()) do
+				notifier(joueur, "EFFONDREMENT DU MARCHE ! Les prix de revente s'ecroulent pendant 3 minutes !", false)
+			end
+		elseif de <= 50 then
+			-- Celebrite qui emmenage (feature 26)
+			local possedees = {}
+			for _, donnees in ipairs(parcelles) do
+				if donnees.etat == "possede" then
+					table.insert(possedees, donnees)
+				end
+			end
+			if #possedees > 0 then
+				local elue = possedees[math.random(#possedees)]
+				etatMonde.celebrite = {centre = elue.index, expire = os.clock() + 300}
+				for _, joueur in ipairs(Players:GetPlayers()) do
+					notifier(joueur, "Une CELEBRITE emmenage pres de la parcelle " .. elue.index .. " ! Le quartier gagne +50 % de loyers (5 min) !", true)
+				end
+				task.delay(305, function()
+					if etatMonde.celebrite then
+						etatMonde.celebrite = nil
+					end
+				end)
+			end
+		end
+	end
+end)
+
+-- ---------- Pets qui suivent les joueurs (feature 35)
+task.spawn(function()
+	while true do
+		task.wait(0.15)
+		for userId, d in pairs(donneesJoueurs) do
+			if d.pet then
+				local joueur = Players:GetPlayerByUserId(userId)
+				local perso = joueur and joueur.Character
+				local racine = perso and perso:FindFirstChild("HumanoidRootPart")
+				if racine then
+					local nomModele = "Pet_" .. userId
+					local modele = workspace:FindFirstChild(nomModele)
+					if not modele then
+						modele = Instance.new("Model")
+						modele.Name = nomModele
+						local corps = Instance.new("Part")
+						corps.Anchored = true
+						corps.Size = d.pet == "chien" and Vector3.new(2, 1.6, 3) or Vector3.new(1.6, 1.8, 1.4)
+						corps.Color = d.pet == "chien" and Color3.fromRGB(140, 95, 60) or Color3.fromRGB(235, 235, 245)
+						corps.Material = Enum.Material.SmoothPlastic
+						corps.CFrame = racine.CFrame * CFrame.new(2.5, -2, 2)
+						corps.Parent = modele
+						if d.pet == "hibou" then
+							for _, cote in ipairs({-0.4, 0.4}) do
+								local oeil = Instance.new("Part")
+								oeil.Anchored = true
+								oeil.Shape = Enum.PartType.Ball
+								oeil.Size = Vector3.new(0.45, 0.45, 0.45)
+								oeil.Color = Color3.fromRGB(20, 20, 20)
+								oeil.CFrame = corps.CFrame * CFrame.new(cote, 0.4, -0.6)
+								oeil.Parent = modele
+							end
+						end
+						modele.Parent = workspace
+					end
+					local corps = modele:FindFirstChildWhichIsA("Part")
+					if corps then
+						local cible = racine.CFrame * CFrame.new(2.5, -2, 2.5)
+						corps.CFrame = corps.CFrame:Lerp(cible, 0.18)
+					end
+				end
+			end
+		end
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(joueur)
+	local modele = workspace:FindFirstChild("Pet_" .. joueur.UserId)
+	if modele then
+		modele:Destroy()
+	end
+end)
+
+-- ---------- Paliers de richesse avec celebrations (feature 40)
+task.spawn(function()
+	while true do
+		task.wait(5)
+		for userId, d in pairs(donneesJoueurs) do
+			local joueur = Players:GetPlayerByUserId(userId)
+			if joueur then
+				local richesse = richesseJoueur(d)
+				for _, palier in ipairs(PALIERS_RICHESSE) do
+					if richesse >= palier.montant and not (d.paliers or {})[palier.texte] then
+						d.paliers = d.paliers or {}
+						d.paliers[palier.texte] = true
+						notifier(joueur, "PALIER ATTEINT : " .. palier.texte .. " de richesse ! La ville te felicite !", true)
+						RemoteEffet:FireAllClients("feuartifice")
+						verifierTrophees(joueur)
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- ---------- Quete quotidienne + roulette de connexion (features 29 et 30)
+initialiserProgression = function(joueur, d)
+	local aujourdhui = os.date("%j")
+	local hier = tostring(tonumber(aujourdhui) - 1)
+
+	-- Roulette quotidienne de connexion (feature 30)
+	d.roulette = d.roulette or {dernier = "", streak = 0}
+	if d.roulette.dernier ~= aujourdhui then
+		if d.roulette.dernier == hier then
+			d.roulette.streak = (d.roulette.streak or 0) + 1
+		else
+			d.roulette.streak = 1
+		end
+		d.roulette.dernier = aujourdhui
+		local gain = 2500 * math.min(d.roulette.streak, 7)
+		d.argent = (d.argent or 0) + gain
+		definirArgent(joueur, d.argent)
+		notifier(joueur, "ROULETTE QUOTIDIENNE : jour " .. d.roulette.streak .. " de streak ! +" .. formatMontant(gain) .. " $ !", true)
+	end
+
+	-- Quete quotidienne (feature 29)
+	if not d.quete or d.quete.jour ~= aujourdhui then
+		local modele = QUETES_MODELES[((tonumber(aujourdhui) - 1) % #QUETES_MODELES) + 1]
+		d.quete = {jour = aujourdhui, type = modele.type, objectif = modele.objectif, texte = modele.texte, recompense = modele.recompense, progression = 0, faite = false}
+		notifier(joueur, "Quete du jour : " .. modele.texte .. " (recompense " .. formatMontant(modele.recompense) .. " $). Panneau Progression.", true)
+	end
+
+	-- Reapplique monture et tenue a chaque respawn
+	local function habiller(perso)
+		if d.monture then
+			for _, m in ipairs(MONTURES) do
+				if m.nom == d.monture then
+					local humain = perso:WaitForChild("Humanoid", 5)
+					if humain then
+						humain.WalkSpeed = m.vitesse
+					end
+				end
+			end
+		end
+		if d.tenue then
+			for _, t in ipairs(TENUES) do
+				if t.nom == d.tenue then
+					local surbrillance = Instance.new("Highlight")
+					surbrillance.Name = "TenueDoree"
+					surbrillance.FillColor = t.couleur
+					surbrillance.FillTransparency = 0.65
+					surbrillance.OutlineColor = t.couleur
+					surbrillance.Parent = perso
+				end
+			end
+		end
+	end
+	local perso = joueur.Character
+	if perso then
+		task.spawn(habiller, perso)
+	end
+	joueur.CharacterAdded:Connect(function(nouveauPerso)
+		task.spawn(habiller, nouveauPerso)
+	end)
+
+	verifierTrophees(joueur)
+end
+
+-- ---------- Voiture personnelle conduisible (feature 50)
+local voitureCache = {}
+local function creerVoiture(joueur, style)
+	local ancienne = voitureCache[joueur.UserId]
+	if ancienne and ancienne.Parent then
+		ancienne:Destroy()
+	end
+	local modele = Instance.new("Model")
+	modele.Name = "Voiture_" .. joueur.UserId
+	local base = Instance.new("Part")
+	base.Name = "Base"
+	base.Size = Vector3.new(4, 1, 8)
+	base.Color = style.couleur
+	base.Material = Enum.Material.SmoothPlastic
+	base.TopSurface = Enum.SurfaceType.Smooth
+	local positionDepart = Vector3.new(-30, 2, 140)
+	base.CFrame = CFrame.new(positionDepart)
+	base.Parent = modele
+	local cabine = Instance.new("Part")
+	cabine.Size = Vector3.new(3.4, 1.4, 4)
+	cabine.Color = style.couleur
+	cabine.Material = Enum.Material.Glass
+	cabine.Transparency = 0.35
+	cabine.CFrame = base.CFrame * CFrame.new(0, 1.2, -0.5)
+	cabine.Parent = modele
+	local soudure = Instance.new("WeldConstraint")
+	soudure.Part0 = base
+	soudure.Part1 = cabine
+	soudure.Parent = base
+	local siege = Instance.new("VehicleSeat")
+	siege.Size = Vector3.new(2.6, 0.5, 2)
+	siege.Color = Color3.fromRGB(35, 35, 40)
+	siege.CFrame = base.CFrame * CFrame.new(0, 0.75, 0.5)
+	siege.MaxSpeed = style.vitesse
+	siege.Torque = 8
+	siege.Parent = modele
+	local soudureSiege = Instance.new("WeldConstraint")
+	soudureSiege.Part0 = base
+	soudureSiege.Part1 = siege
+	soudureSiege.Parent = base
+	modele.PrimaryPart = base
+	for _, part in ipairs(modele:GetChildren()) do
+		if part:IsA("Part") or part:IsA("VehicleSeat") then
+			part.CanCollide = true
+		end
+	end
+	modele.Parent = workspace
+	voitureCache[joueur.UserId] = modele
+	return modele
+end
+
+-- ---------- Reponses des remotes v3
+RemoteProgression.OnServerInvoke = function(joueur, action, argument)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return {ok = false, message = "Erreur, reessaie dans un instant."}
+	end
+	action = tostring(action or "")
+
+	if action == "info" then
+		return {
+			ok = true,
+			xp = d.xp or 0,
+			niveau = calculerNiveau(d.xp or 0),
+			points = d.points or 0,
+			competences = d.competences or {},
+			trophees = d.trophees or {},
+			tropheesTotal = #TROPHEES,
+			pet = d.pet,
+			monture = d.monture,
+			tenue = d.tenue,
+			quete = d.quete,
+			rouletteStreak = (d.roulette or {}).streak or 0,
+			streakCollecte = (d.streak or {}).nombre or 0,
+			titre = titrePour(richesseJoueur(d)),
+			boostRestant = d.boostFin and math.max(0, math.floor(d.boostFin - os.clock())) or 0,
+			styleVoiture = d.styleVoiture,
+			helico = d.helico or false,
+			titres = TITRES,
+			pets = PETS,
+			montures = MONTURES,
+			tenues = TENUES,
+			stylesVoiture = STYLES_VOITURE,
+		}
+	end
+
+	if action == "competence" then
+		if (d.points or 0) <= 0 then
+			return {ok = false, message = "Tu n'as pas de point de competence ! Monte de niveau."}
+		end
+		local cle = tostring(argument or "")
+		if cle ~= "loyer" and cle ~= "revente" and cle ~= "vitesse" then
+			return {ok = false, message = "Competence inconnue."}
+		end
+		local comp = d.competences or {}
+		if cle ~= "vitesse" and (comp[cle] or 0) >= 5 then
+			return {ok = false, message = "Cette competence est au maximum (5)."}
+		end
+		if cle == "vitesse" and (comp.vitesse or 0) >= 4 then
+			return {ok = false, message = "Vitesse au maximum (4)."}
+		end
+		d.points = d.points - 1
+		comp[cle] = (comp[cle] or 0) + 1
+		d.competences = comp
+		if cle == "vitesse" then
+			local perso = joueur.Character
+			local humain = perso and perso:FindFirstChildOfClass("Humanoid")
+			if humain then
+				humain.WalkSpeed = 16 + comp.vitesse * 2
+			end
+		end
+		return {ok = true, message = "Competence " .. cle .. " amelioree ! (" .. comp[cle] .. " point(s))"}
+	end
+
+	if action == "pet" then
+		for _, pet in ipairs(PETS) do
+			if pet.nom == argument then
+				if d.pet == pet.nom then
+					return {ok = false, message = "Tu possedes deja ce pet."}
+				end
+				if d.argent < pet.prix then
+					return {ok = false, message = "Il te faut " .. formatMontant(pet.prix) .. " $ !"}
+				end
+				definirArgent(joueur, d.argent - pet.prix)
+				d.pet = pet.nom
+				notifier(joueur, pet.label .. " t'accompagne desormais (" .. pet.bonus .. ") !", true)
+				verifierTrophees(joueur)
+				return {ok = true, message = pet.label .. " adopte ! " .. pet.bonus}
+			end
+		end
+		return {ok = false, message = "Pet inconnu."}
+	end
+
+	if action == "monture" then
+		for _, monture in ipairs(MONTURES) do
+			if monture.nom == argument then
+				if d.argent < monture.prix then
+					return {ok = false, message = "Il te faut " .. formatMontant(monture.prix) .. " $ !"}
+				end
+				definirArgent(joueur, d.argent - monture.prix)
+				d.monture = monture.nom
+				local perso = joueur.Character
+				local humain = perso and perso:FindFirstChildOfClass("Humanoid")
+				if humain then
+					humain.WalkSpeed = monture.vitesse
+				end
+				return {ok = true, message = monture.label .. " achete ! Vitesse " .. monture.vitesse .. "."}
+			end
+		end
+		return {ok = false, message = "Monture inconnue."}
+	end
+
+	if action == "boost" then
+		if d.argent < PRIX_BOOST then
+			return {ok = false, message = "Il te faut " .. formatMontant(PRIX_BOOST) .. " $ !"}
+		end
+		definirArgent(joueur, d.argent - PRIX_BOOST)
+		d.boostFin = os.clock() + DUREE_BOOST
+		return {ok = true, message = "BOOST x2 loyer actif pendant 10 minutes !"}
+	end
+
+	if action == "mysterybox" then
+		if d.argent < PRIX_MYSTERYBOX then
+			return {ok = false, message = "Il te faut " .. formatMontant(PRIX_MYSTERYBOX) .. " $ !"}
+		end
+		definirArgent(joueur, d.argent - PRIX_MYSTERYBOX)
+		-- Recherche d'une parcelle libre pour offrir un batiment
+		local libres = {}
+		for _, donnees in ipairs(parcelles) do
+			if donnees.etat == "libre" and not (etatMonde.enchere and etatMonde.enchere.donnees == donnees) then
+				table.insert(libres, donnees)
+			end
+		end
+		if #libres > 0 and math.random() < 0.6 then
+			local elue = libres[math.random(#libres)]
+			local typeOffert = math.random(1, 6)
+			local prix = math.floor(TYPES_BATIMENTS[typeOffert].prix * etatMonde.marche.mult * etatMonde.inflation)
+			elue.etat = "possede"
+			elue.proprietaire = joueur
+			elue.typeIndex = typeOffert
+			elue.niveau = 1
+			elue.investi = prix
+			elue.loyer = 0
+			creerBatiment(elue)
+			appliquerEtats(elue)
+			majPanneau(elue)
+			gagnerXP(joueur, 15)
+			verifierTrophees(joueur)
+			return {ok = true, message = "MYSTERY BOX : tu gagnes un " .. TYPES_BATIMENTS[typeOffert].nom .. " sur la parcelle " .. elue.index .. " !"}
+		end
+		local gain = math.random(1, 10)
+		gain = gain <= 4 and 25000 or (gain <= 8 and 75000 or 250000)
+		d.argent = d.argent + gain
+		definirArgent(joueur, d.argent)
+		return {ok = true, message = "MYSTERY BOX : tu gagnes " .. formatMontant(gain) .. " $ !"}
+	end
+
+	if action == "quete" then
+		local quete = d.quete
+		if not quete then
+			return {ok = false, message = "Aucune quete en cours."}
+		end
+		if quete.faite then
+			return {ok = false, message = "Tu as deja reclame la quete du jour !"}
+		end
+		if (quete.progression or 0) < quete.objectif then
+			return {ok = false, message = "Quete pas encore terminee (" .. (quete.progression or 0) .. "/" .. quete.objectif .. ")."}
+		end
+		quete.faite = true
+		d.argent = d.argent + quete.recompense
+		definirArgent(joueur, d.argent)
+		gagnerXP(joueur, 50)
+		return {ok = true, message = "Quete accomplie : +" .. formatMontant(quete.recompense) .. " $ !"}
+	end
+
+	return {ok = false, message = "Action inconnue."}
+end
+
+RemotePersonnaliser.OnServerInvoke = function(joueur, action, index, argument)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return {ok = false, message = "Erreur, reessaie dans un instant."}
+	end
+	action = tostring(action or "")
+
+	if action == "liste" then
+		local liste = {}
+		for _, donnees in ipairs(parcelles) do
+			if donnees.etat == "possede" and donnees.proprietaire == joueur then
+				table.insert(liste, {
+					index = donnees.index,
+					nom = defParcelle(donnees).nom,
+					niveau = donnees.niveau or 1,
+					couleur = donnees.couleur,
+					skin = donnees.skin,
+					nomCustom = donnees.nomCustom,
+					panneauAd = donnees.panneauAd,
+					addons = donnees.addons or {},
+				})
+			end
+		end
+		return {ok = true, batiments = liste, saisons = saisonActuelle}
+	end
+
+	-- Certaines actions ne ciblent pas un batiment (tenue, voiture, helicoptere)
+	local sansBatiment = {tenue = true, voiture = true, helico = true}
+	local donnees = tonumber(index) and parcelles[tonumber(index)]
+	if not sansBatiment[action] and (not donnees or donnees.etat ~= "possede" or donnees.proprietaire ~= joueur) then
+		return {ok = false, message = "Ce batiment n'est pas a toi (ou parcelle invalide)."}
+	end
+
+	if action == "couleur" then
+		local r = math.clamp(tonumber(argument) or 0, 0, 255)
+		local teinte = Color3.fromHSV(r / 255, 0.75, 0.95)
+		donnees.couleur = teinte
+		appliquerPersonnalisation(donnees)
+		return {ok = true, message = "Batiment repeint !"}
+	end
+
+	if action == "nom" then
+		donnees.nomCustom = filtrerTexte(joueur, argument)
+		if donnees.nomCustom == "" then
+			donnees.nomCustom = nil
+			appliquerPersonnalisation(donnees)
+			return {ok = true, message = "Nom retire."}
+		end
+		appliquerPersonnalisation(donnees)
+		return {ok = true, message = "Batiment nomme : " .. donnees.nomCustom}
+	end
+
+	if action == "panneau" then
+		donnees.panneauAd = filtrerTexte(joueur, argument)
+		if donnees.panneauAd == "" then
+			donnees.panneauAd = nil
+		end
+		appliquerPersonnalisation(donnees)
+		return {ok = true, message = donnees.panneauAd and ("Panneau : " .. donnees.panneauAd) or "Panneau retire."}
+	end
+
+	if action == "skin" then
+		local numero = tonumber(argument) or 1
+		local noms = {"Classique", "Moderne", "Futuriste"}
+		local skin = noms[math.clamp(numero, 1, 3)]
+		if donnees.skin == skin then
+			return {ok = false, message = "Ce skin est deja applique."}
+		end
+		if d.argent < 20000 then
+			return {ok = false, message = "Un skin coute 20 000 $ !"}
+		end
+		definirArgent(joueur, d.argent - 20000)
+		donnees.skin = skin
+		appliquerPersonnalisation(donnees)
+		return {ok = true, message = "Skin " .. skin .. " applique !"}
+	end
+
+	if action == "addon" then
+		local prixAjout = {jardin = PRIX_JARDIN, piscine = PRIX_PISCINE, vip = PRIX_VIP, deco = PRIX_DECO}
+		local labels = {jardin = "Jardin (+8% loyer)", piscine = "Piscine (+15% loyer)", vip = "Condo VIP (+20% loyer, salon prive)", deco = "Decoration saisonniere"}
+		local typeAddon = tostring(argument or "")
+		if not prixAjout[typeAddon] then
+			return {ok = false, message = "Amenagement inconnu."}
+		end
+		donnees.addons = donnees.addons or {}
+		if donnees.addons[typeAddon] then
+			return {ok = false, message = "Tu as deja cet amenagement ici."}
+		end
+		if d.argent < prixAjout[typeAddon] then
+			return {ok = false, message = "Il te faut " .. formatMontant(prixAjout[typeAddon]) .. " $ !"}
+		end
+		definirArgent(joueur, d.argent - prixAjout[typeAddon])
+		donnees.addons[typeAddon] = true
+		appliquerPersonnalisation(donnees)
+		gagnerXP(joueur, 10)
+		return {ok = true, message = labels[typeAddon] .. " installe !"}
+	end
+
+	if action == "tenue" then
+		for _, tenue in ipairs(TENUES) do
+			if tenue.nom == argument then
+				if d.argent < tenue.prix then
+					return {ok = false, message = "Il te faut " .. formatMontant(tenue.prix) .. " $ !"}
+				end
+				definirArgent(joueur, d.argent - tenue.prix)
+				d.tenue = tenue.nom
+				local perso = joueur.Character
+				if perso and not perso:FindFirstChild("TenueDoree") then
+					local surbrillance = Instance.new("Highlight")
+					surbrillance.Name = "TenueDoree"
+					surbrillance.FillColor = tenue.couleur
+					surbrillance.FillTransparency = 0.65
+					surbrillance.OutlineColor = tenue.couleur
+					surbrillance.Parent = perso
+				end
+				return {ok = true, message = tenue.label .. " portee avec style !"}
+			end
+		end
+		return {ok = false, message = "Tenue inconnue."}
+	end
+
+	if action == "helico" then
+		if d.helico then
+			return {ok = false, message = "Tu as deja ton helicoptere !"}
+		end
+		if not (aTypeBatiment(d, joueur.UserId, 7) or aTypeBatiment(d, joueur.UserId, 8)) then
+			return {ok = false, message = "Il te faut un gratte-ciel ou une Megapole !"}
+		end
+		if d.argent < PRIX_HELICO then
+			return {ok = false, message = "Il te faut " .. formatMontant(PRIX_HELICO) .. " $ !"}
+		end
+		definirArgent(joueur, d.argent - PRIX_HELICO)
+		d.helico = true
+		joueur:SetAttribute("PeutVoler", true)
+		-- Garde-le sur le toit de ton plus grand batiment
+		local meilleure = nil
+		for _, p in ipairs(parcelles) do
+			if p.etat == "possede" and p.proprietaire == joueur and p.typeIndex and p.typeIndex >= 7 then
+				if not meilleure or (p.niveau or 1) > (meilleure.niveau or 1) then
+					meilleure = p
+				end
+			end
+		end
+		if meilleure then
+			meilleure.helicoAffichee = true
+			appliquerPersonnalisation(meilleure)
+		end
+		notifier(joueur, "Helicoptere livre sur ton toit ! Appuie sur G pour voler !", true)
+		return {ok = true, message = "Helicoptere achete ! Vol libre avec G."}
+	end
+
+	if action == "voiture" then
+		for _, style in ipairs(STYLES_VOITURE) do
+			if style.nom == argument then
+				if d.styleVoiture == style.nom then
+					return {ok = false, message = "Tu as deja ce style de voiture."}
+				end
+				if d.argent < style.prix then
+					return {ok = false, message = "Il te faut " .. formatMontant(style.prix) .. " $ !"}
+				end
+				definirArgent(joueur, d.argent - style.prix)
+				d.styleVoiture = style.nom
+				creerVoiture(joueur, style)
+				return {ok = true, message = style.label .. " livree pres du parking ! Monte dedans."}
+			end
+		end
+		return {ok = false, message = "Style inconnu."}
+	end
+
+	return {ok = false, message = "Action inconnue."}
 end
