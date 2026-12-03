@@ -2,11 +2,15 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataStoreService = game:GetService("DataStoreService")
+local TweenService = game:GetService("TweenService")
 
 local remotes = ReplicatedStorage:WaitForChild("TycoonRemotes")
 local RemoteNotification = remotes:WaitForChild("Notification")
 local RemoteMAJArgent = remotes:WaitForChild("MAJArgent")
 local RemoteVerifierCode = remotes:WaitForChild("VerifierCode")
+local RemoteReincarner = remotes:WaitForChild("Reincarner")
+local RemoteCollecterTout = remotes:WaitForChild("CollecterTout")
+local RemoteClassement = remotes:WaitForChild("Classement")
 
 local NIVEAU_MAX = 5
 local MULTIPLE_AMELIORATION = 1.5
@@ -15,6 +19,8 @@ local MAX_MINUTES_LOYER = 10
 local TAUX_HORS_LIGNE = 0.5
 local MAX_HORS_LIGNE = 7200
 local ARGENT_DEPART = 500
+local BONUS_REINCARNATION = 0.25
+local PRIX_REINCARNATION_BASE = 1000000
 
 local TYPES_BATIMENTS = {
 	{nom = "Maison", prix = 1000, revenu = 15, couleur = Color3.fromRGB(238, 201, 148), largeur = 10, profondeur = 10, hauteur = 6},
@@ -45,6 +51,13 @@ if not okMagasin then
 	warn("DataStore indisponible (active Studio Access to API Services pour la sauvegarde).")
 end
 
+local okClassement, magasinClassement = pcall(function()
+	return DataStoreService:GetOrderedDataStore("TycoonClassement_V1")
+end)
+if not okClassement then
+	magasinClassement = nil
+end
+
 local function formatMontant(n)
 	n = math.floor(n + 0.5)
 	if n >= 1e9 then
@@ -61,7 +74,18 @@ end
 
 local function revenuParcelle(donnees)
 	local t = TYPES_BATIMENTS[donnees.typeIndex]
-	return t.revenu * MULTIPLE_AMELIORATION ^ (donnees.niveau - 1)
+	local mult = 1
+	if donnees.proprietaire then
+		local d = donneesJoueurs[donnees.proprietaire.UserId]
+		if d then
+			mult = 1 + BONUS_REINCARNATION * (d.reincarnations or 0)
+		end
+	end
+	return t.revenu * MULTIPLE_AMELIORATION ^ (donnees.niveau - 1) * mult
+end
+
+local function coutReincarnation(d)
+	return math.floor(PRIX_REINCARNATION_BASE * (2 ^ (d.reincarnations or 0)))
 end
 
 local function coutAmelioration(donnees)
@@ -460,7 +484,7 @@ local function restaurerParcelles(joueur, parcellesSauvegardees)
 end
 
 local function chargerJoueur(joueur)
-	local donnees = {argent = ARGENT_DEPART, codes = {}, sauvegarde = nil}
+	local donnees = {argent = ARGENT_DEPART, codes = {}, reincarnations = 0, sauvegarde = nil}
 
 	if magasin then
 		local ok, resultat = pcall(function()
@@ -469,6 +493,7 @@ local function chargerJoueur(joueur)
 		if ok and resultat then
 			donnees.argent = resultat.argent or ARGENT_DEPART
 			donnees.codes = resultat.codes or {}
+			donnees.reincarnations = resultat.reincarnations or 0
 			donnees.sauvegarde = resultat
 		end
 	end
@@ -520,10 +545,16 @@ local function sauvegarder(joueur)
 		magasin:SetAsync("Joueur_" .. joueur.UserId, {
 			argent = d.argent,
 			codes = d.codes,
+			reincarnations = d.reincarnations or 0,
 			parcelles = parcellesSauvegardees,
 			horodatage = os.time(),
 		})
 	end)
+	if magasinClassement then
+		pcall(function()
+			magasinClassement:SetAsync("Joueur_" .. joueur.UserId, d.argent)
+		end)
+	end
 end
 
 Players.PlayerAdded:Connect(chargerJoueur)
@@ -566,3 +597,190 @@ RemoteVerifierCode.OnServerInvoke = function(joueur, codeSaisi)
 	end
 	return {ok = false, message = "Code invalide ou expire."}
 end
+
+RemoteReincarner.OnServerInvoke = function(joueur)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return {ok = false, message = "Erreur, reessaie dans un instant."}
+	end
+	local cout = coutReincarnation(d)
+	if d.argent < cout then
+		return {ok = false, message = "Il te faut " .. formatMontant(cout) .. " $ pour te reincarner !"}
+	end
+	d.reincarnations = (d.reincarnations or 0) + 1
+	for _, donnees in ipairs(parcelles) do
+		if donnees.etat == "possede" and donnees.proprietaire == joueur then
+			libererParcelle(donnees)
+		end
+	end
+	definirArgent(joueur, ARGENT_DEPART)
+	return {
+		ok = true,
+		message = "Reincarnation " .. d.reincarnations .. " ! Tes revenus sont multiplies par " .. string.format("%.2f", 1 + BONUS_REINCARNATION * d.reincarnations) .. " !",
+	}
+end
+
+local dernierCollecteTout = {}
+
+RemoteCollecterTout.OnServerEvent:Connect(function(joueur)
+	local maintenant = os.clock()
+	if dernierCollecteTout[joueur.UserId] and maintenant - dernierCollecteTout[joueur.UserId] < 5 then
+		return
+	end
+	dernierCollecteTout[joueur.UserId] = maintenant
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return
+	end
+	local total = 0
+	for _, donnees in ipairs(parcelles) do
+		if donnees.etat == "possede" and donnees.proprietaire == joueur then
+			local montant = math.floor(donnees.loyer)
+			if montant > 0 then
+				donnees.loyer = donnees.loyer - montant
+				total = total + montant
+				majPanneau(donnees)
+			end
+		end
+	end
+	if total > 0 then
+		definirArgent(joueur, d.argent + total)
+		RemoteNotification:FireClient(joueur, "Collecte generale : +" .. formatMontant(total) .. " $ !", true)
+	else
+		RemoteNotification:FireClient(joueur, "Aucun loyer a collecter pour le moment.", false)
+	end
+end)
+
+local cacheClassement = {liste = nil, horodatage = 0}
+local nomsCache = {}
+
+RemoteClassement.OnServerInvoke = function()
+	local maintenant = os.time()
+	if cacheClassement.liste and maintenant - cacheClassement.horodatage < 30 then
+		return cacheClassement.liste
+	end
+	if not magasinClassement then
+		return {}
+	end
+	local ok, pages = pcall(function()
+		return magasinClassement:GetSortedAsync(false, 10)
+	end)
+	if not ok or not pages then
+		return {}
+	end
+	local liste = {}
+	for rang, entree in ipairs(pages:GetCurrentPage()) do
+		local nom = nomsCache[entree.key]
+		if not nom then
+			local okNom, resultat = pcall(function()
+				return Players:GetNameFromUserIdAsync(tonumber(string.match(entree.key, "%d+")))
+			end)
+			if okNom then
+				nom = resultat
+				nomsCache[entree.key] = nom
+			else
+				nom = "Inconnu"
+			end
+		end
+		table.insert(liste, {rang = rang, nom = nom, argent = entree.value})
+	end
+	cacheClassement.liste = liste
+	cacheClassement.horodatage = maintenant
+	return liste
+end
+
+local function creerVehicule(couleurCorps, tailleCorps, avecCabine)
+	local modele = Instance.new("Model")
+	local corps = Instance.new("Part")
+	corps.Anchored = true
+	corps.Size = tailleCorps
+	corps.Color = couleurCorps
+	corps.Material = Enum.Material.SmoothPlastic
+	corps.Parent = modele
+	if avecCabine then
+		local cabine = Instance.new("Part")
+		cabine.Anchored = true
+		cabine.Size = Vector3.new(tailleCorps.X * 0.45, 0.9, tailleCorps.Z * 0.85)
+		cabine.CFrame = corps.CFrame * CFrame.new(-0.2, tailleCorps.Y / 2 + 0.45, 0)
+		cabine.Color = Color3.fromRGB(40, 45, 55)
+		cabine.Material = Enum.Material.Glass
+		cabine.Parent = modele
+		local phare = Instance.new("Part")
+		phare.Anchored = true
+		phare.Size = Vector3.new(0.2, 0.3, tailleCorps.Z * 0.7)
+		phare.CFrame = corps.CFrame * CFrame.new(tailleCorps.X / 2, 0.1, 0)
+		phare.Color = Color3.fromRGB(255, 240, 180)
+		phare.Material = Enum.Material.Neon
+		phare.Parent = modele
+	end
+	modele.PrimaryPart = corps
+	return modele
+end
+
+local function deplacerEnBoucle(modele, depart, arrivee, duree)
+	local valeur = Instance.new("CFrameValue")
+	valeur.Value = depart
+	valeur.Changed:Connect(function(nouvelle)
+		modele:PivotTo(nouvelle)
+	end)
+	modele:PivotTo(depart)
+	local tween = TweenService:Create(
+		valeur,
+		TweenInfo.new(duree, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1, false, 0),
+		{Value = arrivee}
+	)
+	tween:Play()
+end
+
+task.spawn(function()
+	local couleursVoitures = {
+		Color3.fromRGB(220, 60, 60),
+		Color3.fromRGB(60, 120, 220),
+		Color3.fromRGB(240, 200, 60),
+		Color3.fromRGB(90, 180, 90),
+		Color3.fromRGB(240, 240, 240),
+		Color3.fromRGB(60, 60, 70),
+	}
+	local routes = {{-54, 1}, {0, -1}, {54, 1}}
+	for index, route in ipairs(routes) do
+		local direction = route[2]
+		local angle = math.rad(direction * 90)
+		local zRoute = route[1] + direction * 2.5
+		local voiture = creerVehicule(couleursVoitures[index], Vector3.new(4.5, 1.2, 2.2), true)
+		voiture.Parent = ville
+		deplacerEnBoucle(
+			voiture,
+			CFrame.new(-130, 1, zRoute) * CFrame.Angles(0, angle, 0),
+			CFrame.new(130, 1, zRoute) * CFrame.Angles(0, angle, 0),
+			10 + index
+		)
+		local voiture2 = creerVehicule(couleursVoitures[index + 3], Vector3.new(4.5, 1.2, 2.2), true)
+		voiture2.Parent = ville
+		deplacerEnBoucle(
+			voiture2,
+			CFrame.new(130, 1, zRoute - direction * 5) * CFrame.Angles(0, -angle, 0),
+			CFrame.new(-130, 1, zRoute - direction * 5) * CFrame.Angles(0, -angle, 0),
+			12 + index
+		)
+	end
+	for index = 1, 6 do
+		local pieton = creerVehicule(Color3.fromRGB(200, 160, 120), Vector3.new(0.8, 2, 0.8), false)
+		pieton.Parent = ville
+		local x = (index % 2 == 0) and 45 or -45
+		deplacerEnBoucle(
+			pieton,
+			CFrame.new(x, 1.4, -100) ,
+			CFrame.new(x, 1.4, 100),
+			25 + index * 5
+		)
+	end
+end)
+
+task.spawn(function()
+	local eclairage = game:GetService("Lighting")
+	eclairage.ClockTime = 8
+	while true do
+		task.wait(2)
+		eclairage.ClockTime = (eclairage.ClockTime + 24 / 180) % 24
+	end
+end)

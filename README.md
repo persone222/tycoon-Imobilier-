@@ -36,9 +36,13 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 | Gratte-ciel | 1 000 000 $ | 6 000 $/min |
 | Megapole | 2 000 000 $ | 12 000 $/min |
 
-- **Sauvegarde automatique** (DataStore) : argent, bâtiments, niveaux et codes utilisés.
+- **Sauvegarde automatique** (DataStore) : argent, bâtiments, niveaux, réincarnations et codes utilisés.
 - **Revenus hors ligne** : 50 % du revenu pendant ton absence (2 h maximum).
-- **Boutons Codes** et **Aide** en bas à gauche de l'écran, notifications en haut à droite.
+- **Collecter tout** : un bouton pour récupérer tous les loyers d'un coup.
+- **Réincarnation** : à partir de 1 M$, repars de zéro et gagne **+25 % de revenus permanents** (coût double à chaque fois, cumulable).
+- **Classement mondial** : le top 10 des investisseurs les plus riches (bouton « Classement »).
+- **Ville vivante** : voitures et piétons qui circulent, cycle jour/nuit (6 min).
+- **Boutons Codes / Aide / Classement** en bas à gauche, **Collecter tout / Réincarner** en bas à droite.
 
 ## Codes promo (bouton « Codes »)
 
