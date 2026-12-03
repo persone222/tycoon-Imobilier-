@@ -142,11 +142,25 @@ end
 
 RemoteMAJArgent.OnClientEvent:Connect(mettreAJourArgent)
 
-local stats = joueur:WaitForChild("leaderstats")
-local valeurArgentStats = stats:WaitForChild("Argent")
-labelArgent.Text = formatMontant(valeurArgentStats.Value) .. " $"
-valeurArgentStats:GetPropertyChangedSignal("Value"):Connect(function()
-	labelArgent.Text = formatMontant(valeurArgentStats.Value) .. " $"
+-- Correction : on ne bloque plus toute l'interface en attendant leaderstats.
+-- Si les donnees serveur tardent, les boutons restent utilisables et
+-- l'affichage se met a jour des que l'argent arrive.
+task.spawn(function()
+	local stats = joueur:WaitForChild("leaderstats", 60)
+	if not stats then
+		labelArgent.Text = "Reconnecte-toi"
+		return
+	end
+	local valeurArgentStats = stats:WaitForChild("Argent", 30)
+	if not valeurArgentStats then
+		labelArgent.Text = "Reconnecte-toi"
+		return
+	end
+	local function rafraichir()
+		labelArgent.Text = formatMontant(valeurArgentStats.Value) .. " $"
+	end
+	valeurArgentStats:GetPropertyChangedSignal("Value"):Connect(rafraichir)
+	rafraichir()
 end)
 
 local boutonCodes = creerBouton("Codes", UDim2.new(0, 12, 1, -128))

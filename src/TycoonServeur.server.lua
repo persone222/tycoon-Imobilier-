@@ -259,7 +259,11 @@ end
 
 local function acheter(joueur, donnees)
 	local d = obtenirDonnees(joueur)
-	if not d or donnees.etat ~= "libre" then
+	if not d then
+		RemoteNotification:FireClient(joueur, "Chargement de tes donnees... reessaie dans un instant !", false)
+		return
+	end
+	if donnees.etat ~= "libre" then
 		return
 	end
 	local t = TYPES_BATIMENTS[donnees.typeIndex]
@@ -281,7 +285,11 @@ end
 
 local function collecter(joueur, donnees)
 	local d = obtenirDonnees(joueur)
-	if not d or donnees.etat ~= "possede" or donnees.proprietaire ~= joueur then
+	if not d then
+		RemoteNotification:FireClient(joueur, "Chargement de tes donnees... reessaie dans un instant !", false)
+		return
+	end
+	if donnees.etat ~= "possede" or donnees.proprietaire ~= joueur then
 		return
 	end
 	local montant = math.floor(donnees.loyer)
@@ -297,7 +305,11 @@ end
 
 local function ameliorer(joueur, donnees)
 	local d = obtenirDonnees(joueur)
-	if not d or donnees.etat ~= "possede" or donnees.proprietaire ~= joueur then
+	if not d then
+		RemoteNotification:FireClient(joueur, "Chargement de tes donnees... reessaie dans un instant !", false)
+		return
+	end
+	if donnees.etat ~= "possede" or donnees.proprietaire ~= joueur then
 		return
 	end
 	if donnees.niveau >= NIVEAU_MAX then
@@ -320,7 +332,11 @@ end
 
 local function vendre(joueur, donnees)
 	local d = obtenirDonnees(joueur)
-	if not d or donnees.etat ~= "possede" or donnees.proprietaire ~= joueur then
+	if not d then
+		RemoteNotification:FireClient(joueur, "Chargement de tes donnees... reessaie dans un instant !", false)
+		return
+	end
+	if donnees.etat ~= "possede" or donnees.proprietaire ~= joueur then
 		return
 	end
 	local remboursement = math.floor(donnees.investi * TAUX_REVENTE)
@@ -484,6 +500,9 @@ local function restaurerParcelles(joueur, parcellesSauvegardees)
 end
 
 local function chargerJoueur(joueur)
+	if donneesJoueurs[joueur.UserId] then
+		return
+	end
 	local donnees = {argent = ARGENT_DEPART, codes = {}, reincarnations = 0, sauvegarde = nil}
 
 	if magasin then
@@ -558,6 +577,13 @@ local function sauvegarder(joueur)
 end
 
 Players.PlayerAdded:Connect(chargerJoueur)
+
+-- Correction du bug majeur : en Studio (et parfois en ligne), le joueur peut deja
+-- etre connecte AVANT que ce script ne demarre. PlayerAdded ne se declenchera
+-- plus jamais pour lui : on charge aussi les joueurs deja presents.
+for _, joueurDejaPresent in ipairs(Players:GetPlayers()) do
+	task.spawn(chargerJoueur, joueurDejaPresent)
+end
 
 Players.PlayerRemoving:Connect(function(joueur)
 	sauvegarder(joueur)
