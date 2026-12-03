@@ -109,6 +109,8 @@ local verifierTrophees
 local tauxReventeActuel
 local initialiserProgression
 local declencherIncendie
+local enregistrerJournal
+local lancerUrgence
 local PETS, MONTURES, TENUES, STYLES_VOITURE, TROPHEES, TITRES, PALIERS_RICHESSE
 
 local etatMonde = {
@@ -277,6 +279,16 @@ local function multiplicateurRevenu(donnees)
 	if addons.vip then
 		mult = mult * 1.20
 	end
+	-- v4 : zone deserte — la valeur monte avec les investissements cumules
+	if donnees.desert then
+		local investiDesert = 0
+		for _, p in ipairs(parcelles) do
+			if p.desert and p.etat == "possede" then
+				investiDesert = investiDesert + (p.investi or 0)
+			end
+		end
+		mult = mult * (1 + math.min(1.5, investiDesert / 400000))
+	end
 	return mult
 end
 
@@ -293,7 +305,12 @@ end
 
 local function prixActuel(donnees)
 	local t = defParcelle(donnees)
-	return math.floor(t.prix * etatMonde.marche.mult * etatMonde.inflation)
+	local prix = t.prix * etatMonde.marche.mult * etatMonde.inflation
+	-- v4 : quartier fantome abandonne, prix casses (-60 %) pour inciter a renover
+	if donnees.fantome then
+		prix = prix * 0.4
+	end
+	return math.floor(prix)
 end
 
 local function coutAmelioration(donnees)
@@ -1033,6 +1050,16 @@ local function acheter(joueur, donnees)
 		notifier(joueur, "Cette parcelle est actuellement aux encheres !", false)
 		return
 	end
+	-- v4 : l'ile de luxe se debloque apres une reincarnation
+	if donnees.villeLuxe and (d.reincarnations or 0) < 1 then
+		notifier(joueur, "L'ile de luxe se debloque apres ta premiere REINCARNATION !", false)
+		return
+	end
+	-- v4 : la cite flottante demande deux reincarnations
+	if donnees.villeFlottante and (d.reincarnations or 0) < 2 then
+		notifier(joueur, "La cite flottante se debloque apres ta DEUXIEME reincarnation !", false)
+		return
+	end
 	local t = defParcelle(donnees)
 	local prix = prixActuel(donnees)
 	if d.argent < prix then
@@ -1068,6 +1095,12 @@ local function acheter(joueur, donnees)
 	appliquerEtats(donnees)
 	majPanneau(donnees)
 	notifier(joueur, "Tu as achete " .. t.nom .. " pour " .. formatMontant(prix) .. " $ !", true)
+	-- v4 : statistiques et journal
+	d.stats = d.stats or {}
+	d.stats.totalDepense = (d.stats.totalDepense or 0) + prix
+	if enregistrerJournal then
+		enregistrerJournal(joueur, "Achat : " .. t.nom .. " (" .. formatMontant(prix) .. " $)")
+	end
 	-- v3 : XP, quete et trophees
 	if gagnerXP then
 		gagnerXP(joueur, 15)
@@ -1148,6 +1181,8 @@ local function collecter(joueur, donnees)
 		d.streak.nombre = 1
 	end
 	d.streak.dernier = maintenant
+	d.stats = d.stats or {}
+	d.stats.totalCollecte = (d.stats.totalCollecte or 0) + montant
 	if gagnerXP then
 		gagnerXP(joueur, 5)
 	end
@@ -1254,6 +1289,17 @@ local function vendre(joueur, donnees)
 	local remboursement = math.floor(donnees.investi * taux)
 	definirArgent(joueur, d.argent + remboursement)
 	notifier(joueur, "Tu as vendu " .. defParcelle(donnees).nom .. " pour " .. formatMontant(remboursement) .. " $.", true)
+	-- v4 : historique de revente (prix paye vs prix vendu) + journal
+	d.historiqueVentes = d.historiqueVentes or {}
+	table.insert(d.historiqueVentes, 1, {nom = defParcelle(donnees).nom, paye = math.floor(donnees.investi), vendu = remboursement})
+	if #d.historiqueVentes > 15 then
+		table.remove(d.historiqueVentes)
+	end
+	d.stats = d.stats or {}
+	d.stats.totalRevente = (d.stats.totalRevente or 0) + remboursement
+	if enregistrerJournal then
+		enregistrerJournal(joueur, "Vente : " .. defParcelle(donnees).nom .. " (" .. formatMontant(remboursement) .. " $)")
+	end
 	libererParcelle(donnees)
 end
 
@@ -1749,6 +1795,25 @@ task.spawn(function()
 			end
 		end
 		for _, joueur in ipairs(Players:GetPlayers()) do
+			local pretes = nil
+			for _, donnees in ipairs(parcelles) do
+				if donnees.etat == "possede" and (donnees.loyer or 0) >= 1
+					and (donnees.proprietaire == joueur or donnees.coproprietaire == joueur) then
+					pretes = pretes or {}
+					table.insert(pretes, {i = donnees.index, x = donnees.position.X, z = donnees.position.Z})
+					if #pretes >= 30 then
+						break
+					end
+				end
+			end
+			-- v4 : proprietes du joueur pour la mini-carte (feature 70)
+			local proprietes = nil
+			for _, donnees in ipairs(parcelles) do
+				if donnees.etat == "possede" and (donnees.proprietaire == joueur or donnees.coproprietaire == joueur) then
+					proprietes = proprietes or {}
+					table.insert(proprietes, {x = donnees.position.X, z = donnees.position.Z})
+				end
+			end
 			RemoteInfoMonde:FireClient(joueur, {
 				jour = jour,
 				marcheMult = etatMonde.marche.mult,
@@ -1758,6 +1823,10 @@ task.spawn(function()
 				fiscalite = fiscalInfo,
 				evenement = etatMonde.evenement and etatMonde.evenement.type,
 				evenementFin = etatMonde.evenement and math.max(0, math.floor(etatMonde.evenement.expire - os.clock())),
+				-- v4 : loyers prets (fleches) + meteo pour l'interface
+				pretes = pretes,
+				meteo = etatMonde.meteo and etatMonde.meteo.type or "clair",
+				proprietes = proprietes,
 			})
 		end
 	end
@@ -1917,7 +1986,9 @@ local function chargerJoueur(joueur)
 	if donneesJoueurs[joueur.UserId] then
 		return
 	end
-	local donnees = {argent = ARGENT_DEPART, depot = 0, dette = 0, assurance = false, codes = {}, reincarnations = 0, sauvegarde = nil}
+	local donnees = {argent = ARGENT_DEPART, depot = 0, dette = 0, assurance = false, codes = {}, reincarnations = 0, sauvegarde = nil,
+		-- v4 : statistiques, journal d'activite et historique de revente
+		stats = {}, journal = {}, historiqueVentes = {}, coffres = {}, parcour = {}}
 
 	if magasin then
 		local ok, resultat = pcall(function()
@@ -1930,6 +2001,11 @@ local function chargerJoueur(joueur)
 			donnees.assurance = resultat.assurance or false
 			donnees.codes = resultat.codes or {}
 			donnees.reincarnations = resultat.reincarnations or 0
+			donnees.stats = resultat.stats or {}
+			donnees.journal = resultat.journal or {}
+			donnees.historiqueVentes = resultat.historiqueVentes or {}
+			donnees.coffres = resultat.coffres or {}
+			donnees.parcour = resultat.parcour or {}
 			donnees.sauvegarde = resultat
 		end
 	end
@@ -2026,6 +2102,12 @@ local function sauvegarder(joueur)
 			reincarnations = d.reincarnations or 0,
 			parcelles = parcellesSauvegardees,
 			horodatage = os.time(),
+			-- v4 : statistiques, journal, historique de revente, coffres, parkour
+			stats = d.stats or {},
+			journal = d.journal or {},
+			historiqueVentes = d.historiqueVentes or {},
+			coffres = d.coffres or {},
+			parcour = d.parcour or {},
 		})
 	end)
 	if magasinClassement then
@@ -2121,6 +2203,9 @@ RemoteReincarner.OnServerInvoke = function(joueur)
 		return {ok = false, message = "Il te faut " .. formatMontant(cout) .. " $ pour te reincarner !"}
 	end
 	d.reincarnations = (d.reincarnations or 0) + 1
+	if d.reincarnations == 1 then
+		notifier(joueur, "ILE DE LUXE DEBLOQUEE : de nouvelles parcelles 2M$ a 25M$ t'attendent au large ! (teleporteur sur le port)", true)
+	end
 	for _, donnees in ipairs(parcelles) do
 		if donnees.etat == "possede" and donnees.proprietaire == joueur then
 			libererParcelle(donnees)
@@ -2849,6 +2934,10 @@ declencherIncendie = function(donnees)
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = feu
 	notifier(proprietaire, "INCENDIE dans ton " .. t.nom .. " ! Cours l'eteindre (maintiens R) dans les 20 s, ou il perd un niveau !", false)
+	-- v4 : les pompiers arrivent avec leur camion et sa sirene (feature 58)
+	if lancerUrgence then
+		task.spawn(lancerUrgence, donnees, "pompiers")
+	end
 	local eteint = false
 	prompt.Triggered:Connect(function(joueur)
 		if eteint then
@@ -2910,7 +2999,7 @@ task.spawn(function()
 				end
 			end)
 		elseif de <= 30 then
-			-- Tremblement de terre (feature 22)
+			-- Tremblement de terre (feature 22) + ambulances (v4, feature 58)
 			RemoteEffet:FireAllClients("seisme")
 			local touches = 0
 			for _, donnees in ipairs(parcelles) do
@@ -2926,6 +3015,9 @@ task.spawn(function()
 						notifier(donnees.proprietaire, "TREMBLEMENT DE TERRE ! Ton " .. defParcelle(donnees).nom .. " descend au niveau " .. donnees.niveau .. ".", false)
 					end
 					touches = touches + 1
+					if lancerUrgence then
+						task.spawn(lancerUrgence, donnees, "ambulance")
+					end
 				end
 			end
 			for _, joueur in ipairs(Players:GetPlayers()) do
@@ -3174,6 +3266,10 @@ RemoteProgression.OnServerInvoke = function(joueur, action, argument)
 			rouletteStreak = (d.roulette or {}).streak or 0,
 			streakCollecte = (d.streak or {}).nombre or 0,
 			titre = titrePour(richesseJoueur(d)),
+			-- v4 : statistiques, journal et historique de revente (features 73, 74, 80)
+			stats = d.stats or {},
+			journal = d.journal or {},
+			historiqueVentes = d.historiqueVentes or {},
 			boostRestant = d.boostFin and math.max(0, math.floor(d.boostFin - os.clock())) or 0,
 			styleVoiture = d.styleVoiture,
 			helico = d.helico or false,
@@ -3488,3 +3584,969 @@ RemotePersonnaliser.OnServerInvoke = function(joueur, action, index, argument)
 
 	return {ok = false, message = "Action inconnue."}
 end
+
+
+-- ============================================================ v4 : journal, urgences, statistiques
+-- Journal d'activite (feature 74)
+enregistrerJournal = function(joueur, texte)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return
+	end
+	d.journal = d.journal or {}
+	table.insert(d.journal, 1, {t = os.time(), txt = tostring(texte)})
+	while #d.journal > 30 do
+		table.remove(d.journal)
+	end
+end
+
+-- Camions de pompiers / ambulances avec gyrophares pendant les evenements (feature 58)
+lancerUrgence = function(donnees, type)
+	if not donnees or not donnees.position then
+		return
+	end
+	local estFeu = (type == "pompiers")
+	local modele = Instance.new("Model")
+	local corps = Instance.new("Part")
+	corps.Anchored = true
+	corps.Size = Vector3.new(6, 2.4, 2.6)
+	corps.Color = estFeu and Color3.fromRGB(200, 50, 40) or Color3.fromRGB(240, 240, 245)
+	corps.Material = Enum.Material.SmoothPlastic
+	corps.Parent = modele
+	local gyros = {}
+	for i = 1, 2 do
+		local gyro = Instance.new("Part")
+		gyro.Anchored = true
+		gyro.CanCollide = false
+		gyro.Size = Vector3.new(0.4, 0.4, 1.2)
+		gyro.Color = (i == 1) and Color3.fromRGB(255, 40, 40) or Color3.fromRGB(40, 80, 255)
+		gyro.Material = Enum.Material.Neon
+		gyro.CFrame = corps.CFrame * CFrame.new(0, 1.5, (i == 1) and -0.7 or 0.7)
+		gyro.Parent = modele
+		table.insert(gyros, gyro)
+	end
+	modele.PrimaryPart = corps
+	modele.Parent = ville
+	local pos = donnees.position
+	local depart = CFrame.new(pos.X, 1.4, pos.Z + 40)
+	-- gyros clignotants pendant toute l'intervention
+	local clignote = true
+	task.spawn(function()
+		local bascule = false
+		while clignote and modele.Parent do
+			bascule = not bascule
+			for i, gyro in ipairs(gyros) do
+				gyro.Transparency = ((i == 1) == bascule) and 0 or 0.85
+			end
+			task.wait(0.25)
+		end
+	end)
+	-- trajet aller (par la route la plus proche en z)
+	local zRoute = (pos.Z + 40 >= 54) and 54 or ((pos.Z + 40 >= 0) and 0 or -54)
+	-- deplacement en 3 etapes
+	local function etaper(departE, arriveeE, duree)
+		local valeur = Instance.new("CFrameValue")
+		valeur.Value = departE
+		valeur.Changed:Connect(function(nouvelle)
+			modele:PivotTo(nouvelle)
+		end)
+		modele:PivotTo(departE)
+		local tw = TweenService:Create(valeur, TweenInfo.new(duree, Enum.EasingStyle.Linear), {Value = arriveeE})
+		tw:Play()
+		tw.Completed:Wait()
+		valeur:Destroy()
+	end
+	etaper(depart, CFrame.new(pos.X, 1.4, zRoute + 2.5), 1.5)
+	etaper(CFrame.new(pos.X, 1.4, zRoute + 2.5), CFrame.new(pos.X, 1.4, pos.Z + 22), 2)
+	task.wait(6)
+	etaper(CFrame.new(pos.X, 1.4, pos.Z + 22), CFrame.new(pos.X, 1.4, zRoute + 2.5), 2)
+	etaper(CFrame.new(pos.X, 1.4, zRoute + 2.5), depart, 1.5)
+	clignote = false
+	modele:Destroy()
+end
+
+-- Echantillonnage de la richesse pour le graphique (feature 73)
+task.spawn(function()
+	while true do
+		task.wait(30)
+		for _, joueur in ipairs(Players:GetPlayers()) do
+			local d = obtenirDonnees(joueur)
+			if d then
+				d.stats = d.stats or {}
+				d.stats.histoire = d.stats.histoire or {}
+				table.insert(d.stats.histoire, math.floor(richesseJoueur(d)))
+				while #d.stats.histoire > 30 do
+					table.remove(d.stats.histoire, 1)
+				end
+			end
+		end
+	end
+end)
+
+-- ============================================================ v4 : nouveaux batiments (types 14 a 18)
+-- 14-17 : ile de luxe / cite flottante. 18 : zone deserte.
+TYPES_BATIMENTS[14] = {nom = "Villa de luxe", prix = 2000000, revenu = 9000, couleur = Color3.fromRGB(240, 170, 190), largeur = 14, profondeur = 14, hauteur = 12}
+TYPES_BATIMENTS[15] = {nom = "Residence royale", prix = 5000000, revenu = 20000, couleur = Color3.fromRGB(210, 175, 90), largeur = 16, profondeur = 16, hauteur = 18}
+TYPES_BATIMENTS[16] = {nom = "Tour doree", prix = 10000000, revenu = 40000, couleur = Color3.fromRGB(255, 210, 80), largeur = 18, profondeur = 18, hauteur = 40}
+TYPES_BATIMENTS[17] = {nom = "Pyramide d'or", prix = 25000000, revenu = 90000, couleur = Color3.fromRGB(255, 230, 120), largeur = 20, profondeur = 20, hauteur = 30}
+TYPES_BATIMENTS[18] = {nom = "Terrain vague", prix = 800, revenu = 40, couleur = Color3.fromRGB(194, 178, 128), largeur = 10, profondeur = 10, hauteur = 3}
+
+-- ============================================================ v4 : creation de parcelles avancees
+local function creerParcelleAvancee(index, position, options)
+	options = options or {}
+	local typeIndex = options.typeIndex
+	local nomAffiche = TYPES_BATIMENTS[typeIndex].nom
+
+	local modele = Instance.new("Model")
+	modele.Name = "Parcelle" .. index
+
+	local socle = Instance.new("Part")
+	socle.Name = "Socle"
+	socle.Anchored = true
+	socle.TopSurface = Enum.SurfaceType.Smooth
+	socle.BottomSurface = Enum.SurfaceType.Smooth
+	socle.Size = Vector3.new(28, 1, 28)
+	socle.CFrame = CFrame.new(position + Vector3.new(0, 0.5, 0))
+	socle.Color = options.socleCouleur or Color3.fromRGB(115, 115, 115)
+	socle.Material = options.socleMateriau or Enum.Material.Concrete
+	socle.Parent = modele
+
+	local donnees = {
+		index = index,
+		typeIndex = typeIndex,
+		speciale = nil,
+		position = position,
+		socle = socle,
+		labelPanneau = creerPanneau(socle, 6),
+		etat = "libre",
+		proprietaire = nil,
+		coproprietaire = nil,
+		ouvertCo = false,
+		niveau = 1,
+		investi = 0,
+		loyer = 0,
+		batiment = nil,
+		phase = 0,
+		boutiques = nil,
+		desert = options.desert or nil,
+		fantome = options.fantome or nil,
+		villeLuxe = options.villeLuxe or nil,
+		villeFlottante = options.villeFlottante or nil,
+	}
+
+	local function creerPrompt(nom, texte, code, active)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = nom
+		prompt.ObjectText = nomAffiche
+		prompt.ActionText = texte
+		prompt.KeyboardKeyCode = code
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 14
+		prompt.RequiresLineOfSight = false
+		prompt.Enabled = active
+		prompt.Parent = socle
+		return prompt
+	end
+
+	local promptPrincipal = creerPrompt("PromptPrincipal", "Acheter", Enum.KeyCode.E, true)
+	local promptAmeliorer = creerPrompt("PromptAmeliorer", "Ameliorer", Enum.KeyCode.T, false)
+	local promptVendre = creerPrompt("PromptVendre", "Vendre", Enum.KeyCode.Q, false)
+	local promptCo = creerPrompt("PromptCo", "Co-propriete", Enum.KeyCode.F, false)
+
+	promptPrincipal.Triggered:Connect(function(joueur)
+		if donnees.etat == "libre" then
+			acheter(joueur, donnees)
+		elseif donnees.etat == "possede" and donnees.ouvertCo and not donnees.coproprietaire and donnees.proprietaire ~= joueur then
+			gererCoPropriete(joueur, donnees)
+		else
+			collecter(joueur, donnees)
+		end
+	end)
+	promptAmeliorer.Triggered:Connect(function(joueur)
+		ameliorer(joueur, donnees)
+	end)
+	promptVendre.Triggered:Connect(function(joueur)
+		vendre(joueur, donnees)
+	end)
+	promptCo.Triggered:Connect(function(joueur)
+		gererCoPropriete(joueur, donnees)
+	end)
+
+	donnees.promptPrincipal = promptPrincipal
+	donnees.promptAmeliorer = promptAmeliorer
+	donnees.promptVendre = promptVendre
+	donnees.promptCo = promptCo
+
+	modele.Parent = ville
+	table.insert(parcelles, donnees)
+	appliquerEtats(donnees)
+	majPanneau(donnees)
+	return donnees
+end
+
+-- ============================================================ v4 : ile de luxe (features 61 et 62)
+local plateformeIle = creerPartie(Vector3.new(150, 2, 110), Vector3.new(0, -0.5, 250), Color3.fromRGB(227, 205, 160), Enum.Material.Sand)
+plateformeIle.Name = "IleDeLuxe"
+-- extension de l'eau jusqu'a l'ile
+local eauLarge = creerPartie(Vector3.new(280, 1, 100), Vector3.new(0, 0.1, 194), Color3.fromRGB(60, 110, 170), Enum.Material.Glass)
+eauLarge.Transparency = 0.35
+eauLarge.Name = "EauLarge"
+-- decor : palmiers
+for _, palmier in ipairs({{-55, 215}, {55, 215}, {-55, 285}, {55, 285}, {0, 296}}) do
+	local tronc = Instance.new("Part")
+	tronc.Anchored = true
+	tronc.Size = Vector3.new(1.4, 9, 1.4)
+	tronc.Color = Color3.fromRGB(120, 85, 50)
+	tronc.CFrame = CFrame.new(palmier[1], 4.5, palmier[2])
+	tronc.Parent = ville
+	local feuillage = Instance.new("Part")
+	feuillage.Anchored = true
+	feuillage.Shape = Enum.PartType.Ball
+	feuillage.Size = Vector3.new(6, 4, 6)
+	feuillage.Color = Color3.fromRGB(70, 160, 80)
+	feuillage.CFrame = CFrame.new(palmier[1], 10, palmier[2])
+	feuillage.Parent = ville
+end
+
+-- parcelles de luxe (indices 25 a 28) : necessitent 1 reincarnation
+creerParcelleAvancee(25, Vector3.new(-40, 0, 228), {typeIndex = 14, villeLuxe = true, socleCouleur = Color3.fromRGB(230, 200, 150)})
+creerParcelleAvancee(26, Vector3.new(40, 0, 228), {typeIndex = 14, villeLuxe = true, socleCouleur = Color3.fromRGB(230, 200, 150)})
+creerParcelleAvancee(27, Vector3.new(-40, 0, 272), {typeIndex = 15, villeLuxe = true, socleCouleur = Color3.fromRGB(230, 200, 150)})
+creerParcelleAvancee(28, Vector3.new(40, 0, 272), {typeIndex = 16, villeLuxe = true, socleCouleur = Color3.fromRGB(230, 200, 150)})
+
+-- bateau faisant la navette quai <-> ile (feature 62)
+local bateau = Instance.new("Model")
+local coque = Instance.new("Part")
+coque.Anchored = true
+coque.Size = Vector3.new(6, 1.4, 14)
+coque.Color = Color3.fromRGB(240, 240, 250)
+coque.Material = Enum.Material.SmoothPlastic
+coque.Parent = bateau
+local cabineBateau = Instance.new("Part")
+cabineBateau.Anchored = true
+cabineBateau.Size = Vector3.new(4, 2, 5)
+cabineBateau.Color = Color3.fromRGB(80, 140, 220)
+cabineBateau.CFrame = coque.CFrame * CFrame.new(0, 1.6, 2)
+cabineBateau.Parent = bateau
+bateau.PrimaryPart = coque
+bateau.Parent = ville
+deplacerEnBoucle(bateau, CFrame.new(0, 0.8, 136), CFrame.new(0, 0.8, 226), 9, true)
+
+-- embarcadere : teleporteur "traversee en bateau" (gratuite)
+local function creerTeleporteur(position, destination, texteAction, couleur)
+	local pad = Instance.new("Part")
+	pad.Anchored = true
+	pad.CanCollide = false
+	pad.Size = Vector3.new(6, 0.4, 6)
+	pad.Color = couleur or Color3.fromRGB(120, 200, 250)
+	pad.Material = Enum.Material.Neon
+	pad.CFrame = CFrame.new(position)
+	pad.Parent = ville
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ObjectText = "Teleporteur"
+	prompt.ActionText = texteAction
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0.5
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = pad
+	prompt.Triggered:Connect(function(joueur)
+		local perso = joueur.Character
+		local racine = perso and perso:FindFirstChild("HumanoidRootPart")
+		if racine then
+			racine.CFrame = CFrame.new(destination + Vector3.new(0, 4, 0))
+		end
+	end)
+	return pad
+end
+
+creerTeleporteur(Vector3.new(10, 1.2, 129), Vector3.new(0, 1, 250), "Traverser en bateau vers l'ile de luxe", Color3.fromRGB(90, 170, 250))
+creerTeleporteur(Vector3.new(10, 1.2, 250), Vector3.new(0, 1, 129), "Retourner au port", Color3.fromRGB(90, 170, 250))
+
+-- ============================================================ v4 : cite flottante (feature 68)
+local plateformeCiel = creerPartie(Vector3.new(130, 2, 130), Vector3.new(260, 129.5, 0), Color3.fromRGB(225, 230, 245), Enum.Material.SmoothPlastic)
+plateformeCiel.Name = "CiteFlottante"
+for i = 1, 8 do
+	local nuage = Instance.new("Part")
+	nuage.Anchored = true
+	nuage.CanCollide = false
+	nuage.Shape = Enum.PartType.Ball
+	nuage.Size = Vector3.new(18, 10, 14)
+	nuage.Color = Color3.fromRGB(250, 250, 255)
+	nuage.Material = Enum.Material.SmoothPlastic
+	nuage.Transparency = 0.35
+	nuage.CFrame = CFrame.new(180 + math.random(0, 160), 118 + math.random(0, 10), -90 + math.random(0, 180))
+	nuage.Parent = ville
+end
+creerParcelleAvancee(29, Vector3.new(230, 130, -30), {typeIndex = 15, villeFlottante = true, socleCouleur = Color3.fromRGB(240, 245, 255)})
+creerParcelleAvancee(30, Vector3.new(290, 130, -30), {typeIndex = 16, villeFlottante = true, socleCouleur = Color3.fromRGB(240, 245, 255)})
+creerParcelleAvancee(31, Vector3.new(230, 130, 30), {typeIndex = 16, villeFlottante = true, socleCouleur = Color3.fromRGB(240, 245, 255)})
+creerParcelleAvancee(32, Vector3.new(290, 130, 30), {typeIndex = 17, villeFlottante = true, socleCouleur = Color3.fromRGB(240, 245, 255)})
+creerTeleporteur(Vector3.new(260, 131.2, 60), Vector3.new(0, 1, 125), "Redescendre dans la ville", Color3.fromRGB(200, 160, 250))
+
+-- ============================================================ v4 : zone deserte (feature 66)
+local plateformeDesert = creerPartie(Vector3.new(110, 2, 170), Vector3.new(-195, -0.5, 0), Color3.fromRGB(216, 190, 130), Enum.Material.Sand)
+plateformeDesert.Name = "ZoneDeserte"
+creerPartie(Vector3.new(50, 2, 12), Vector3.new(-165, 0, 0), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt).Name = "RouteDesert"
+for i = 1, 5 do
+	local cactus = Instance.new("Part")
+	cactus.Anchored = true
+	cactus.Size = Vector3.new(1.6, 5 + math.random(0, 3), 1.6)
+	cactus.Color = Color3.fromRGB(80, 140, 70)
+	cactus.CFrame = CFrame.new(-235 + math.random(0, 70), 3, -75 + math.random(0, 150))
+	cactus.Parent = ville
+end
+creerParcelleAvancee(33, Vector3.new(-210, 0, -40), {typeIndex = 18, desert = true, socleCouleur = Color3.fromRGB(200, 175, 120), socleMateriau = Enum.Material.Sand})
+creerParcelleAvancee(34, Vector3.new(-210, 0, 0), {typeIndex = 18, desert = true, socleCouleur = Color3.fromRGB(200, 175, 120), socleMateriau = Enum.Material.Sand})
+creerParcelleAvancee(35, Vector3.new(-210, 0, 40), {typeIndex = 18, desert = true, socleCouleur = Color3.fromRGB(200, 175, 120), socleMateriau = Enum.Material.Sand})
+creerTeleporteur(Vector3.new(-165, 1.2, 20), Vector3.new(0, 1, 125), "Retour au centre-ville", Color3.fromRGB(230, 200, 120))
+creerTeleporteur(Vector3.new(-20, 1.2, 125), Vector3.new(-195, 1, 0), "Aller a la zone deserte", Color3.fromRGB(230, 200, 120))
+
+-- ============================================================ v4 : quartier fantome (feature 67)
+local ruines = {{-40, -122}, {40, -122}}
+for index, ruine in ipairs(ruines) do
+	-- petit decor de ruines autour
+	for r = 1, 3 do
+		local debris = Instance.new("Part")
+		debris.Anchored = true
+		debris.Size = Vector3.new(3 + math.random(0, 4), 1 + math.random(0, 3), 3)
+		debris.Color = Color3.fromRGB(90, 90, 92)
+		debris.Material = Enum.Material.Concrete
+		debris.CFrame = CFrame.new(ruine[1] + math.random(-18, 18), 1, ruine[2] + math.random(-18, 18)) * CFrame.Angles(0, math.rad(math.random(0, 90)), math.rad(8))
+		debris.Parent = ville
+	end
+	creerParcelleAvancee(35 + index, Vector3.new(ruine[1], 0, ruine[2]), {typeIndex = 2, fantome = true, socleCouleur = Color3.fromRGB(70, 70, 72)})
+end
+local fantomeRenove = false
+task.spawn(function()
+	while not fantomeRenove do
+		task.wait(10)
+		local toutesRenovees = true
+		for _, donnees in ipairs(parcelles) do
+			if donnees.fantome then
+				if donnees.etat ~= "possede" or donnees.niveau < 3 then
+					toutesRenovees = false
+					break
+				end
+			end
+		end
+		if toutesRenovees then
+			fantomeRenove = true
+			for _, donnees in ipairs(parcelles) do
+				if donnees.fantome and donnees.proprietaire then
+					definirArgent(donnees.proprietaire, (obtenirDonnees(donnees.proprietaire).argent or 0) + 250000)
+					notifier(donnees.proprietaire, "QUARTIER FANTOME RENOVE ! Prime de 250 000 $ !", true)
+					if gagnerXP then
+						gagnerXP(donnees.proprietaire, 150)
+					end
+					if enregistrerJournal then
+						enregistrerJournal(donnees.proprietaire, "Quartier fantome renove : +250 000 $")
+					end
+				end
+			end
+			for _, joueur in ipairs(Players:GetPlayers()) do
+				notifier(joueur, "Le quartier fantome a ete entierement renove !", true)
+			end
+		end
+	end
+end)
+
+-- ============================================================ v4 : sous-sol, parking et casino (feature 63)
+local solSousSol = creerPartie(Vector3.new(90, 2, 90), Vector3.new(0, -26, 0), Color3.fromRGB(60, 60, 66), Enum.Material.Concrete)
+solSousSol.Name = "SolSousSol"
+local plafondSousSol = creerPartie(Vector3.new(90, 1, 90), Vector3.new(0, -6, 0), Color3.fromRGB(45, 45, 50), Enum.Material.Concrete)
+plafondSousSol.CanCollide = true
+-- places de parking peintes
+for ligne = 1, 2 do
+	for col = 1, 5 do
+		local place = Instance.new("Part")
+		place.Anchored = true
+		place.CanCollide = false
+		place.Size = Vector3.new(5, 0.1, 9)
+		place.Color = Color3.fromRGB(230, 230, 120)
+		place.Transparency = 0.4
+		place.CFrame = CFrame.new(-30 + (col - 1) * 8, -24.9, -30 + (ligne - 1) * 12)
+		place.Parent = ville
+	end
+end
+-- casino
+local tableCasino = Instance.new("Part")
+tableCasino.Anchored = true
+tableCasino.Size = Vector3.new(10, 1.2, 6)
+tableCasino.Color = Color3.fromRGB(40, 120, 70)
+tableCasino.Material = Enum.Material.Fabric
+tableCasino.CFrame = CFrame.new(25, -24.4, 0)
+tableCasino.Parent = ville
+local enseigneCasino = Instance.new("Part")
+enseigneCasino.Anchored = true
+enseigneCasino.CanCollide = false
+enseigneCasino.Size = Vector3.new(12, 2, 0.5)
+enseigneCasino.Color = Color3.fromRGB(255, 60, 120)
+enseigneCasino.Material = Enum.Material.Neon
+enseigneCasino.CFrame = CFrame.new(25, -14, -3)
+enseigneCasino.Parent = ville
+local promptCasino = Instance.new("ProximityPrompt")
+promptCasino.ObjectText = "CASINO (entree 10 000 $)"
+promptCasino.ActionText = "Jouer une main (E)"
+promptCasino.KeyboardKeyCode = Enum.KeyCode.E
+promptCasino.HoldDuration = 0.5
+promptCasino.MaxActivationDistance = 10
+promptCasino.RequiresLineOfSight = false
+promptCasino.Parent = tableCasino
+promptCasino.Triggered:Connect(function(joueur)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return
+	end
+	if d.argent < 10000 then
+		notifier(joueur, "Il te faut 10 000 $ pour jouer au casino !", false)
+		return
+	end
+	definirArgent(joueur, d.argent - 10000)
+	local de = math.random(1, 100)
+	if de <= 5 then
+		definirArgent(joueur, (obtenirDonnees(joueur).argent or 0) + 90000)
+		notifier(joueur, "JACKPOT ! +90 000 $ !", true)
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Casino : JACKPOT +90 000 $")
+		end
+	elseif de <= 40 then
+		definirArgent(joueur, (obtenirDonnees(joueur).argent or 0) + 22000)
+		notifier(joueur, "Gagne ! +22 000 $ (mise de 10 000 $).", true)
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Casino : +22 000 $")
+		end
+	else
+		notifier(joueur, "Perdu... La maison gagne toujours (-10 000 $).", false)
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Casino : -10 000 $")
+		end
+	end
+end)
+
+-- trappe d'acces au sous-sol + remontee (feature 63)
+creerTeleporteur(Vector3.new(-14, 1.2, 125), Vector3.new(0, -24, 20), "Descendre au sous-sol (parking + casino)", Color3.fromRGB(180, 180, 200))
+creerTeleporteur(Vector3.new(0, -24, 40), Vector3.new(-14, 1, 125), "Remonter en surface", Color3.fromRGB(180, 180, 200))
+
+-- ============================================================ v4 : metro souterrain (feature 53)
+local function creerStationMetro(xSurface)
+	local entree = creerPartie(Vector3.new(8, 0.4, 8), Vector3.new(xSurface, 0.4, 40), Color3.fromRGB(90, 90, 200), Enum.Material.Neon)
+	entree.Name = "EntreeMetro"
+	local quai = creerPartie(Vector3.new(30, 1, 12), Vector3.new(xSurface, -12.5, 20), Color3.fromRGB(80, 80, 90), Enum.Material.Concrete)
+	quai.Name = "QuaiMetro"
+	local eclairage = Instance.new("Part")
+	eclairage.Anchored = true
+	eclairage.CanCollide = false
+	eclairage.Size = Vector3.new(28, 0.3, 1)
+	eclairage.Color = Color3.fromRGB(255, 250, 220)
+	eclairage.Material = Enum.Material.Neon
+	eclairage.CFrame = CFrame.new(xSurface, -7, 20)
+	eclairage.Parent = ville
+	creerTeleporteur(Vector3.new(xSurface, 1.2, 40), Vector3.new(xSurface, -11, 20), "Descendre au metro", Color3.fromRGB(90, 90, 200))
+	creerTeleporteur(Vector3.new(xSurface, -11, 27), Vector3.new(xSurface, 1, 40), "Remonter a la surface", Color3.fromRGB(90, 90, 200))
+	return quai
+end
+creerStationMetro(-90)
+creerStationMetro(90)
+-- tunnel de verre entre les deux stations
+local tunnelMetro = creerPartie(Vector3.new(150, 10, 12), Vector3.new(0, -10, 20), Color3.fromRGB(150, 200, 255), Enum.Material.Glass)
+tunnelMetro.Transparency = 0.75
+tunnelMetro.CanCollide = false
+tunnelMetro.Name = "TunnelMetro"
+-- rame qui fait la navette
+local rame = Instance.new("Model")
+local corpsRame = Instance.new("Part")
+corpsRame.Anchored = true
+corpsRame.Size = Vector3.new(24, 4, 6)
+corpsRame.Color = Color3.fromRGB(220, 220, 235)
+corpsRame.Material = Enum.Material.Metal
+corpsRame.Parent = rame
+rame.PrimaryPart = corpsRame
+rame.Parent = ville
+deplacerEnBoucle(rame, CFrame.new(-90, -10, 32), CFrame.new(90, -10, 32), 18, true)
+-- liaison directe entre stations
+creerTeleporteur(Vector3.new(-90, -11, 14), Vector3.new(90, -11, 20), "Aller a la station Est", Color3.fromRGB(90, 90, 200))
+creerTeleporteur(Vector3.new(90, -11, 14), Vector3.new(-90, -11, 20), "Aller a la station Ouest", Color3.fromRGB(90, 90, 200))
+
+-- ============================================================ v4 : teleporteurs de quartiers (feature 69)
+creerTeleporteur(Vector3.new(14, 1.2, 125), Vector3.new(0, 1, 250), "Teleporteur : ile de luxe", Color3.fromRGB(240, 200, 90))
+creerTeleporteur(Vector3.new(-14, 1.2, 250), Vector3.new(260, 131, 0), "Teleporteur : cite flottante", Color3.fromRGB(200, 160, 250))
+creerTeleporteur(Vector3.new(260, 131.2, -60), Vector3.new(0, 1, 125), "Teleporteur : centre-ville", Color3.fromRGB(200, 160, 250))
+creerTeleporteur(Vector3.new(30, 1.2, 129), Vector3.new(-195, 1, 0), "Teleporteur : zone deserte", Color3.fromRGB(230, 200, 120))
+
+-- ============================================================ v4 : coffres caches (feature 65)
+local COFFRES = {
+	{Vector3.new(125, 2, -120), "Coffre cache (nord-est)"},
+	{Vector3.new(30, 2, 136), "Coffre cache (sur le quai)"},
+	{Vector3.new(-240, 2, -70), "Coffre cache (desert)"},
+	{Vector3.new(60, 2, 290), "Coffre cache (ile de luxe)"},
+	{Vector3.new(35, -24.6, 30), "Coffre cache (sous-sol)"},
+}
+for _, coffreInfo in ipairs(COFFRES) do
+		local coffre = Instance.new("Part")
+		coffre.Anchored = true
+		coffre.Size = Vector3.new(3, 2, 2)
+		coffre.Color = Color3.fromRGB(200, 150, 40)
+		coffre.Material = Enum.Material.Metal
+		coffre.CFrame = CFrame.new(coffreInfo[1]) * CFrame.Angles(0, math.rad(math.random(0, 180)), 0)
+		coffre.Parent = ville
+		local brillance = Instance.new("PointLight")
+		brillance.Color = Color3.fromRGB(255, 200, 80)
+		brillance.Range = 12
+		brillance.Parent = coffre
+		coffre.Touched:Connect(function(touche)
+			local perso = touche and touche.Parent
+			local joueur = perso and Players:GetPlayerFromCharacter(perso)
+			if not joueur then
+				return
+			end
+			local d = obtenirDonnees(joueur)
+			if not d then
+				return
+			end
+			if coffre.Transparency < 0.5 then
+				local jourActuel = os.date("%j")
+				if d.coffres.jour ~= jourActuel then
+					d.coffres = {jour = jourActuel, nombre = 0}
+				end
+				if (d.coffres.nombre or 0) >= 3 then
+					notifier(joueur, "Tu as deja ouvert 3 coffres aujourd'hui ! Reviens demain.", false)
+					return
+				end
+				d.coffres.nombre = (d.coffres.nombre or 0) + 1
+				definirArgent(joueur, d.argent + 2000)
+				notifier(joueur, "Coffre trouve ! +2 000 $ (" .. d.coffres.nombre .. "/3 aujourd'hui)", true)
+				if gagnerXP then
+					gagnerXP(joueur, 10)
+				end
+				if enregistrerJournal then
+					enregistrerJournal(joueur, "Coffre trouve : +2 000 $")
+				end
+				coffre.Transparency = 1
+				brillance.Enabled = false
+				task.delay(120, function()
+					coffre.Transparency = 0
+					brillance.Enabled = true
+				end)
+			end
+		end)
+end
+
+-- ============================================================ v4 : parkour sur les toits (feature 64)
+task.spawn(function()
+	local etapes = {
+		Vector3.new(125, 6, 118),
+		Vector3.new(125, 10, 104),
+		Vector3.new(118, 14, 92),
+		Vector3.new(125, 18, 80),
+		Vector3.new(118, 22, 68),
+		Vector3.new(125, 26, 56),
+	}
+	for index, pos in ipairs(etapes) do
+		local marche = Instance.new("Part")
+		marche.Anchored = true
+		marche.Size = Vector3.new(6, 1, 6)
+		marche.Color = Color3.fromRGB(200, 80, 60)
+		marche.Material = Enum.Material.WoodPlanks
+		marche.CFrame = CFrame.new(pos)
+		marche.Parent = ville
+	end
+	local trophee = Instance.new("Part")
+	trophee.Name = "TropheeParkour"
+	trophee.Anchored = true
+	trophee.Shape = Enum.PartType.Ball
+	trophee.Size = Vector3.new(3, 3, 3)
+	trophee.Color = Color3.fromRGB(255, 215, 60)
+	trophee.Material = Enum.Material.Neon
+	trophee.CFrame = CFrame.new(125, 31, 44)
+	trophee.Parent = ville
+	local lumiere = Instance.new("PointLight")
+	lumiere.Color = Color3.fromRGB(255, 215, 60)
+	lumiere.Range = 16
+	lumiere.Brightness = 2
+	lumiere.Parent = trophee
+	trophee.Touched:Connect(function(touche)
+		local perso = touche and touche.Parent
+		local joueur = perso and Players:GetPlayerFromCharacter(perso)
+		if not joueur then
+			return
+		end
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return
+		end
+		local jourActuel = os.date("%j")
+		if d.parcour.jour == jourActuel and d.parcour.fait then
+			return
+		end
+		d.parcour = {jour = jourActuel, fait = true}
+		definirArgent(joueur, d.argent + 5000)
+		notifier(joueur, "PARKOUR REUSSI ! Bonus de 5 000 $ ! (1x/jour)", true)
+		if gagnerXP then
+			gagnerXP(joueur, 40)
+		end
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Parkour des toits reussi : +5 000 $")
+		end
+	end)
+end)
+
+-- ============================================================ v4 : meteo (feature 56)
+local LightingService = game:GetService("Lighting")
+etatMonde.meteo = {type = "clair"}
+local dossierMeteo = Instance.new("Folder")
+dossierMeteo.Name = "Ville_Meteo"
+dossierMeteo.Parent = ville
+local emitterPluie, emitterNeige
+do
+	local zonePluie = Instance.new("Part")
+	zonePluie.Anchored = true
+	zonePluie.CanCollide = false
+	zonePluie.Transparency = 1
+	zonePluie.Size = Vector3.new(280, 1, 300)
+	zonePluie.CFrame = CFrame.new(0, 70, 0)
+	zonePluie.Parent = dossierMeteo
+	emitterPluie = Instance.new("ParticleEmitter")
+	emitterPluie.Rate = 220
+	emitterPluie.Lifetime = NumberRange.new(1.4, 2)
+	emitterPluie.Speed = NumberRange.new(55, 65)
+	emitterPluie.Color = ColorSequence.new(Color3.fromRGB(150, 190, 255))
+	emitterPluie.Size = NumberSequence.new(0.35)
+	emitterPluie.Transparency = NumberSequence.new(0.35)
+	emitterPluie.Acceleration = Vector3.new(0, -30, 0)
+	emitterPluie.Enabled = false
+	emitterPluie.Parent = zonePluie
+	local zoneNeige = zonePluie:Clone()
+	zoneNeige.Parent = dossierMeteo
+	emitterNeige = zoneNeige:FindFirstChildOfClass("ParticleEmitter")
+	emitterNeige.Rate = 90
+	emitterNeige.Lifetime = NumberRange.new(6, 9)
+	emitterNeige.Speed = NumberRange.new(4, 7)
+	emitterNeige.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255))
+	emitterNeige.Size = NumberSequence.new(0.5)
+	emitterNeige.Acceleration = Vector3.new(2, -2, 0)
+	emitterNeige.Enabled = false
+end
+local function definirMeteo(nouveauType)
+	etatMonde.meteo.type = nouveauType
+	emitterPluie.Enabled = (nouveauType == "pluie" or nouveauType == "orage")
+	emitterNeige.Enabled = (nouveauType == "neige")
+	local texteMeteo = {clair = "Ciel degage", pluie = "Il pleut sur la ville !", orage = "ORAGE ! Attention aux eclairs !", neige = "Il neige sur la ville !"}
+	for _, joueur in ipairs(Players:GetPlayers()) do
+		notifier(joueur, "METEO : " .. (texteMeteo[nouveauType] or nouveauType), nouveauType ~= "orage")
+	end
+end
+task.spawn(function()
+	local typesMeteo = {"clair", "pluie", "clair", "neige", "orage", "clair"}
+	local indexMeteo = 1
+	while true do
+		task.wait(120 + math.random(0, 180))
+		indexMeteo = (indexMeteo % #typesMeteo) + 1
+		definirMeteo(typesMeteo[indexMeteo])
+	end
+end)
+-- eclairs pendant l'orage
+task.spawn(function()
+	while true do
+		task.wait(2)
+		if etatMonde.meteo.type == "orage" and math.random() < 0.4 then
+			local ancienneBrillance = LightingService.Brightness
+			LightingService.Brightness = 6
+			task.wait(0.12)
+			LightingService.Brightness = ancienneBrillance
+		end
+	end
+end)
+
+-- ============================================================ v4 : eclairage public (feature 60)
+local lampadaires = {}
+for _, zRoute in ipairs({-54, 0, 54}) do
+	for _, xRoute in ipairs({-105, -63, -21, 21, 63, 105}) do
+		local poteau = Instance.new("Part")
+		poteau.Anchored = true
+		poteau.Size = Vector3.new(0.6, 9, 0.6)
+		poteau.Color = Color3.fromRGB(70, 70, 75)
+		poteau.Material = Enum.Material.Metal
+		poteau.CFrame = CFrame.new(xRoute, 4.5, zRoute + 7)
+		poteau.Parent = ville
+		local ampoule = Instance.new("Part")
+		ampoule.Anchored = true
+		ampoule.CanCollide = false
+		ampoule.Size = Vector3.new(2, 0.5, 1.2)
+		ampoule.Color = Color3.fromRGB(120, 120, 110)
+		ampoule.Material = Enum.Material.SmoothPlastic
+		ampoule.CFrame = poteau.CFrame * CFrame.new(0, 4.6, 0)
+		ampoule.Parent = ville
+		table.insert(lampadaires, ampoule)
+	end
+end
+task.spawn(function()
+	while true do
+		local nuit = LightingService.ClockTime >= 18 or LightingService.ClockTime < 6
+		for _, ampoule in ipairs(lampadaires) do
+			if nuit then
+				ampoule.Material = Enum.Material.Neon
+				ampoule.Color = Color3.fromRGB(255, 240, 190)
+			else
+				ampoule.Material = Enum.Material.SmoothPlastic
+				ampoule.Color = Color3.fromRGB(120, 120, 110)
+			end
+		end
+		task.wait(5)
+	end
+end)
+
+-- ============================================================ v4 : feux tricolores + voitures qui s'arretent (features 52)
+local feuxEtat = {vert = true}
+local periodeFeu = 8
+task.spawn(function()
+	while true do
+		task.wait(periodeFeu)
+		feuxEtat.vert = not feuxEtat.vert
+	end
+end)
+-- poteaux de feu aux intersections (0, -54) et (0, 54)
+local lampesFeu = {}
+for _, zCarrefour in ipairs({-54, 54}) do
+	for cote = -1, 1, 2 do
+		local poteau = Instance.new("Part")
+		poteau.Anchored = true
+		poteau.Size = Vector3.new(0.5, 7, 0.5)
+		poteau.Color = Color3.fromRGB(60, 60, 65)
+		poteau.CFrame = CFrame.new(cote * 8, 3.5, zCarrefour + cote * 7)
+		poteau.Parent = ville
+		local lampe = Instance.new("Part")
+		lampe.Anchored = true
+		lampe.CanCollide = false
+		lampe.Shape = Enum.PartType.Ball
+		lampe.Size = Vector3.new(1.2, 1.2, 1.2)
+		lampe.Material = Enum.Material.Neon
+		lampe.CFrame = poteau.CFrame * CFrame.new(0, 3.9, 0)
+		lampe.Parent = ville
+		table.insert(lampesFeu, lampe)
+	end
+end
+task.spawn(function()
+	while true do
+		local couleur = feuxEtat.vert and Color3.fromRGB(60, 230, 80) or Color3.fromRGB(255, 50, 50)
+		for _, lampe in ipairs(lampesFeu) do
+			lampe.Color = couleur
+		end
+		task.wait(0.5)
+	end
+end)
+-- voitures intelligentes : ralentissent et s'arretent au rouge
+task.spawn(function()
+	local couleursIntelligentes = {
+		Color3.fromRGB(180, 60, 200),
+		Color3.fromRGB(70, 200, 200),
+		Color3.fromRGB(230, 130, 60),
+		Color3.fromRGB(120, 120, 230),
+	}
+	local indexCouleur = 1
+	for _, zRoute in ipairs({-54, 54}) do
+		for direction = -1, 1, 2 do
+			local voiture = creerVehicule(couleursIntelligentes[indexCouleur], Vector3.new(4.5, 1.2, 2.2), true)
+			indexCouleur = indexCouleur + 1
+			voiture.Parent = ville
+			local angle = math.rad(direction * 90)
+			local zVoie = zRoute + direction * 2.5
+			local x = -130 * direction
+			task.spawn(function()
+				while voiture.Parent do
+					local delta = task.wait(0.05)
+					local prochainX = x + direction * 14 * delta
+					local arret = (not feuxEtat.vert) and math.abs(x) > 6 and math.abs(prochainX) <= 6
+					if arret then
+						prochainX = math.sign(prochainX) * 6.01
+					end
+					x = prochainX
+					voiture:PivotTo(CFrame.new(x, 1, zVoie) * CFrame.Angles(0, angle, 0))
+					if math.abs(x) > 130 then
+						x = -130 * direction
+					end
+				end
+			end)
+		end
+	end
+end)
+
+-- ============================================================ v4 : camions de livraison (feature 57)
+-- Chaque camion roule sur la route centrale (z = 0), s'arrete 3 s devant les
+-- commerces (x = -63, 21 et 63) puis repart au depot pour une nouvelle tournee.
+task.spawn(function()
+	local arretsLivraison = {-63, 21, 63}
+	for index, xDepart in ipairs({-120, 120}) do
+		local camion = creerVehicule(Color3.fromRGB(210, 160, 60), Vector3.new(7, 2.4, 3), true)
+		camion.Name = "CamionLivraison"
+		camion.Parent = ville
+		task.spawn(function()
+			local direction = (index == 1) and 1 or -1
+			local angle = math.rad(direction * 90)
+			local zVoie = direction * 2.5
+			local function roulerVers(xCible)
+				while camion.Parent and math.abs(xCible - xDepart) >= 0 do
+					local reste = xCible - xDepart
+					if math.abs(reste) < 0.6 then
+						xDepart = xCible
+						break
+					end
+					xDepart = xDepart + math.sign(reste) * 10 * task.wait(0.05)
+					camion:PivotTo(CFrame.new(xDepart, 1.4, zVoie) * CFrame.Angles(0, angle, 0))
+				end
+			end
+			while camion.Parent do
+				-- tournee : arrets devant les commerces dans l'ordre du trajet
+				local ordre = {}
+				for _, arret in ipairs(arretsLivraison) do
+					if (arret - xDepart) * direction >= 0 then
+						table.insert(ordre, arret)
+					end
+				end
+				table.sort(ordre, function(a, b)
+					return (a - xDepart) * direction < (b - xDepart) * direction
+				end)
+				for _, arret in ipairs(ordre) do
+					roulerVers(arret)
+					task.wait(3) -- livraison : 3 secondes a l'arret
+				end
+				-- retour au depot (extremite de la route) puis nouvelle tournee
+				roulerVers(-direction * 120)
+				task.wait(2)
+			end
+		end)
+	end
+end)
+
+-- ============================================================ v4 : helicopteres dans le ciel (feature 54)
+task.spawn(function()
+	for index, centre in ipairs({Vector3.new(0, 70, 0), Vector3.new(0, 85, 60)}) do
+		local helico = Instance.new("Model")
+		local corpsH = Instance.new("Part")
+		corpsH.Anchored = true
+		corpsH.Size = Vector3.new(6, 2, 10)
+		corpsH.Color = index == 1 and Color3.fromRGB(230, 80, 80) or Color3.fromRGB(80, 130, 230)
+		corpsH.Parent = helico
+		local rotor = Instance.new("Part")
+		rotor.Anchored = true
+		rotor.CanCollide = false
+		rotor.Size = Vector3.new(14, 0.2, 1)
+		rotor.Color = Color3.fromRGB(50, 50, 55)
+		rotor.CFrame = corpsH.CFrame * CFrame.new(0, 1.4, 0)
+		rotor.Parent = helico
+		helico.PrimaryPart = corpsH
+		helico.Parent = ville
+		local rayon = 90 + index * 20
+		local angleH = math.random() * math.pi * 2
+		local vitesse = (index == 1) and 0.15 or 0.11
+		task.spawn(function()
+			while helico.Parent do
+				local delta = task.wait(0.05)
+				angleH = angleH + vitesse * delta
+				local pos = centre + Vector3.new(math.cos(angleH) * rayon, math.sin(angleH * 2) * 3, math.sin(angleH) * rayon)
+				helico:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(-math.sin(angleH), 0, math.cos(angleH))))
+				rotor.CFrame = rotor.CFrame * CFrame.Angles(0, math.rad(720 * delta), 0)
+			end
+		end)
+	end
+end)
+
+-- ============================================================ v4 : oiseaux et pigeons (feature 55)
+task.spawn(function()
+	for index = 1, 4 do
+		local oiseau = Instance.new("Part")
+		oiseau.Anchored = true
+		oiseau.CanCollide = false
+		oiseau.Size = Vector3.new(1.4, 0.5, 0.8)
+		oiseau.Color = index % 2 == 0 and Color3.fromRGB(90, 90, 95) or Color3.fromRGB(150, 120, 90)
+		oiseau.Parent = ville
+		local angleO = math.random() * math.pi * 2
+		local rayon = 40 + index * 12
+		local altitude = 40 + index * 6
+		task.spawn(function()
+			while oiseau.Parent do
+				local delta = task.wait(0.05)
+				angleO = angleO + 0.3 * delta
+				local pos = Vector3.new(math.cos(angleO) * rayon, altitude + math.sin(angleO * 3) * 2, math.sin(angleO) * rayon)
+				oiseau.CFrame = CFrame.lookAt(pos, pos + Vector3.new(-math.sin(angleO), 0, math.cos(angleO)))
+			end
+		end)
+	end
+	for index = 1, 3 do
+		local pigeon = creerVehicule(Color3.fromRGB(110, 110, 120), Vector3.new(0.6, 0.8, 0.9), false)
+		pigeon.Parent = ville
+		local xPigeon = -10 + index * 10
+		deplacerEnBoucle(pigeon, CFrame.new(xPigeon, 0.9, 110), CFrame.new(xPigeon, 0.9, 140), 12 + index * 4, true)
+	end
+end)
+
+-- ============================================================ v4 : PNJ qui entrent/sortent des batiments (feature 51)
+task.spawn(function()
+	while true do
+		task.wait(6)
+		local possedees = {}
+		for _, donnees in ipairs(parcelles) do
+			if donnees.etat == "possede" and donnees.batiment then
+				table.insert(possedees, donnees)
+			end
+		end
+		if #possedees > 0 then
+			local donnees = possedees[math.random(#possedees)]
+			local pos = donnees.position
+			local pnj = creerVehicule(Color3.fromRGB(200 + math.random(0, 50), 160 + math.random(0, 60), 120 + math.random(0, 80)), Vector3.new(0.9, 2.1, 0.9), false)
+			pnj.Parent = ville
+			local depart = CFrame.new(pos.X + math.random(-10, 10), 1.5, pos.Z + 20)
+			local porte = CFrame.new(pos.X, 1.5, pos.Z + 15)
+			pnj:PivotTo(depart)
+			task.spawn(function()
+				-- marche vers la porte puis disparait (entre chez lui)
+				local valeur = Instance.new("CFrameValue")
+				valeur.Value = depart
+				valeur.Changed:Connect(function(nouvelle)
+					pnj:PivotTo(nouvelle)
+				end)
+				local tw = TweenService:Create(valeur, TweenInfo.new(3, Enum.EasingStyle.Linear), {Value = porte})
+				tw:Play()
+				tw.Completed:Wait()
+				for i = 1, 5 do
+					pnj:PivotTo(porte * CFrame.new(0, (5 - i) * 0.4, 0))
+					task.wait(0.1)
+				end
+				valeur:Destroy()
+				pnj:Destroy()
+			end)
+		end
+	end
+end)
+
+-- ============================================================ v4 : foules devant les batiments de haut niveau (feature 59)
+local dossierFoules = Instance.new("Folder")
+dossierFoules.Name = "Foules"
+dossierFoules.Parent = ville
+task.spawn(function()
+	while true do
+		dossierFoules:ClearAllChildren()
+		local grandioses = {}
+		for _, donnees in ipairs(parcelles) do
+			if donnees.etat == "possede" and (donnees.niveau or 1) >= 4 then
+				table.insert(grandioses, donnees)
+			end
+		end
+		for index, donnees in ipairs(grandioses) do
+			if index > 6 then
+				break
+			end
+			local pos = donnees.position
+			for i = 1, 6 do
+				local badaud = creerVehicule(Color3.fromRGB(180 + math.random(0, 70), 150 + math.random(0, 80), 130 + math.random(0, 100)), Vector3.new(0.8, 2, 0.8), false)
+				badaud.Parent = dossierFoules
+				badaud:PivotTo(CFrame.new(pos.X + math.random(-12, 12), 1.5, pos.Z + 17 + math.random(0, 4)))
+			end
+		end
+		task.wait(30)
+	end
+end)
+
+-- ============================================================ v4 : zones deserte et fantome, bonus de valorisation
+-- La zone deserte monte en valeur : le multiplicateur est applique dans multiplicateurRevenu
+-- (voir la section economique). Les parcelles fantomes sont a prix casse via le prompt d'achat.

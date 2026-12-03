@@ -1,4 +1,4 @@
-# Tycoon Investisseur v3 🏙️
+# Tycoon Investisseur v4 🌆
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,51 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v4 — Ville vivante 🚗 (51–60)
+
+| # | Fonctionnalité | Détail |
+|---|----------------|--------|
+| 51 | 🚶 PNJ animés | Des passants marchent jusqu'aux portes des bâtiments puis « entrent » (fondu) |
+| 52 | 🚦 Feux rouges | Feux tricolores aux carrefours et voitures intelligentes qui s'arrêtent au rouge |
+| 53 | 🚇 Métro | 2 stations, escaliers, tunnel de verre, rame qui fait la navette, liaison rapide entre stations |
+| 54 | 🚁 Hélicoptères | 2 hélicoptères patrouillent le ciel, rotors en rotation |
+| 55 | 🐦 Oiseaux & pigeons | Oiseaux qui volent en cercle + pigeons sur la place |
+| 56 | 🌦️ Météo | Cycle aléatoire : ciel dégagé, pluie, neige, orage avec éclairs |
+| 57 | 🚚 Livraisons | Camions qui s'arrêtent 3 s devant les commerces |
+| 58 | 🚨 Urgences | Camion de pompiers lors des incendies, ambulance lors des séismes (gyrophares) |
+| 59 | 👥 Foules | Badauds regroupés devant les bâtiments de niveau 4+ |
+| 60 | 💡 Éclairage public | Lampadaires qui s'allument automatiquement la nuit (18 h–6 h) |
+
+## Nouveautés v4 — Exploration & Monde 🗺️ (61–70)
+
+| # | Fonctionnalité | Détail |
+|---|----------------|--------|
+| 61 | 🏙️ Nouvelle ville | L'**île de luxe** (parcelles 2 M$ → 10 M$) se débloque à la 1re réincarnation ; la **cité flottante** (jusqu'à la Pyramide d'or 25 M$) à la 2e |
+| 62 | ⛴️ Île de luxe | Bateau qui fait la navette + téléporteur sur le quai du port |
+| 63 | 🎰 Sous-sol | Parking souterrain + **casino** (mise 10 k$ : 5 % jackpot 90 k$, 35 % gain 22 k$) |
+| 64 | 🧗 Parkour des toits | Plateformes au nord-est : touche la boule dorée pour **5 000 $/jour** |
+| 65 | 💎 Coffres cachés | 5 coffres (ville, quai, désert, île, sous-sol) : **2 000 $** chacun, 3/jour |
+| 66 | 🏜️ Zone déserte | Terrains à 800 $ à l'ouest : chaque dollar investi augmente les loyers de TES bâtiments (jusqu'à ×2,5) |
+| 67 | 👻 Quartier fantôme | 2 immeubles à prix cassé (-60 %) : rénove les deux au niveau 3 → **prime de 250 000 $** |
+| 68 | ☁️ Cité flottante | Plateforme dans le ciel (2 réincarnations requises) |
+| 69 | ✨ Téléporteurs | Bornes néon entre centre-ville, port, île, cité flottante, désert et sous-sol |
+| 70 | 🗺️ Mini-carte | Bouton **Carte** ou touche **M** : tes propriétés en or, loyers prêts en vert, ton pion en blanc, météo affichée |
+
+## Nouveautés v4 — Interface & QoL 📊 (71–80)
+
+| # | Fonctionnalité | Détail |
+|---|----------------|--------|
+| 71 | 🎥 Vue drone | Touche **C** : caméra cinéma qui orbite au-dessus de la ville (clic ou C pour sortir) |
+| 72 | ⬇️ Flèches de loyer | Panneau vert « LOYER PRÊT ! » au-dessus de chaque bâtiment à collecter |
+| 73 | 📈 Statistiques | Panneau **Stats** : collecte totale, dépenses, reventes + graphique de richesse |
+| 74 | 📜 Journal d'activité | Historique horodaté des achats, ventes, coffres, casino, événements |
+| 75 | 🧮 Calculatrice ROI | Dans le panneau Stats : prix + revenu/min → temps de remboursement et %/h |
+| 76 | 🔔 Notification loyer | Son « ping » dès qu'un nouveau loyer est prêt |
+| 77 | 🌍 Traduction | Bouton **Langue** : FR / EN / ES pour tous les boutons du HUD |
+| 78 | 🖥️ Mode performances | Bouton **Graphismes** : ombres, halo, météo et foules désactivés (petites configs) |
+| 79 | 🙈 Masquer les joueurs | Bouton **Masquer joueurs** pour jouer tranquillement |
+| 80 | 💰 Historique de revente | Prix payé vs prix vendu pour chaque bâtiment revendu, avec le gain/perte |
 
 ## Nouveautés v3 — Événements 🎲
 

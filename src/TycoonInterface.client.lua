@@ -1368,3 +1368,526 @@ task.spawn(function()
 		end
 	end)
 end)
+
+-- ============================================================ v4 : interface (features 70 a 80)
+local UserInputServiceV4 = game:GetService("UserInputService")
+local RunServiceV4 = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local cameraV4 = workspace.CurrentCamera
+
+-- ---------- Boutons v4
+local boutonStats = creerBouton("Stats", UDim2.new(0, 12, 1, -368), Color3.fromRGB(60, 160, 190))
+local boutonCarte = creerBouton("Carte (M)", UDim2.new(1, -122, 1, -128), Color3.fromRGB(110, 130, 80))
+local boutonLangue = creerBouton("Langue : FR", UDim2.new(1, -122, 1, -168), Color3.fromRGB(90, 90, 140))
+local boutonPerf = creerBouton("Graphismes", UDim2.new(1, -122, 1, -208), Color3.fromRGB(120, 90, 60))
+local boutonJoueurs = creerBouton("Masquer joueurs", UDim2.new(1, -122, 1, -248), Color3.fromRGB(130, 70, 70))
+
+-- ---------- Traduction FR / EN / ES (feature 77)
+local LANGUES = {"FR", "EN", "ES"}
+local langueIndex = 1
+local TRADUCTIONS = {
+	FR = {codes = "Codes", aide = "Aide", classement = "Classement", banque = "Banque", impots = "Impots", encheres = "Encheres", perso = "Personnaliser", progression = "Progression", stats = "Stats", reincarner = "Réincarner", collecter = "Collecter tout", carte = "Carte (M)", langue = "Langue : FR", perf = "Graphismes", joueurs = "Masquer joueurs"},
+	EN = {codes = "Codes", aide = "Help", classement = "Leaderboard", banque = "Bank", impots = "Taxes", encheres = "Auctions", perso = "Customize", progression = "Progress", stats = "Stats", reincarner = "Rebirth", collecter = "Collect all", carte = "Map (M)", langue = "Language: EN", perf = "Graphics", joueurs = "Hide players"},
+	ES = {codes = "Codigos", aide = "Ayuda", classement = "Clasificacion", banque = "Banco", impots = "Impuestos", encheres = "Subastas", perso = "Personalizar", progression = "Progreso", stats = "Datos", reincarner = "Renacer", collecter = "Cobrar todo", carte = "Mapa (M)", langue = "Idioma: ES", perf = "Graficos", joueurs = "Ocultar jugadores"},
+}
+local function appliquerLangue()
+	local t = TRADUCTIONS[LANGUES[langueIndex]] or TRADUCTIONS.FR
+	boutonCodes.Text = t.codes
+	boutonAide.Text = t.aide
+	boutonClassement.Text = t.classement
+	boutonBanque.Text = t.banque
+	boutonImpots.Text = t.impots
+	boutonEncheres.Text = t.encheres
+	boutonPerso.Text = t.perso
+	boutonProgression.Text = t.progression
+	boutonStats.Text = t.stats
+	boutonReincarner.Text = t.reincarner
+	boutonCollecter.Text = t.collecter
+	boutonCarte.Text = t.carte
+	boutonLangue.Text = t.langue
+	boutonPerf.Text = t.perf
+	boutonJoueurs.Text = t.joueurs
+end
+
+-- ---------- Donnees du monde recues en v4 (loyers prets, meteo, proprietes)
+local infoMondeV4 = {pretes = {}, proprietes = {}, meteo = "clair"}
+local flechesLoyers = {} -- [indexParcelle] = part avec fleche
+
+-- son de loyer pret (feature 76)
+local sonLoyer = Instance.new("Sound")
+sonLoyer.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+sonLoyer.Volume = 0.5
+sonLoyer.Parent = SoundService
+
+local function supprimerFleche(index)
+	local fleche = flechesLoyers[index]
+	if fleche then
+		fleche:Destroy()
+		flechesLoyers[index] = nil
+	end
+end
+
+RemoteInfoMonde.OnClientEvent:Connect(function(info)
+	if not info then
+		return
+	end
+	infoMondeV4.pretes = info.pretes or {}
+	infoMondeV4.proprietes = info.proprietes or {}
+	infoMondeV4.meteo = info.meteo or "clair"
+
+	-- fleches au-dessus des loyers prets (feature 72) + son (feature 76)
+	local vues = {}
+	local nouvelleFleche = false
+	for _, prete in ipairs(infoMondeV4.pretes) do
+		vues[prete.i] = true
+		if not flechesLoyers[prete.i] then
+			local marqueur = Instance.new("Part")
+			marqueur.Anchored = true
+			marqueur.CanCollide = false
+			marqueur.Transparency = 1
+			marqueur.Size = Vector3.new(1, 1, 1)
+			marqueur.CFrame = CFrame.new(prete.x, 16, prete.z)
+			marqueur.Parent = workspace
+			local panneau = Instance.new("BillboardGui")
+			panneau.Size = UDim2.new(0, 120, 0, 34)
+			panneau.AlwaysOnTop = true
+			panneau.Adornee = marqueur
+			panneau.Parent = marqueur
+			local etiquette = Instance.new("TextLabel")
+			etiquette.Size = UDim2.new(1, 0, 1, 0)
+			etiquette.BackgroundTransparency = 0.2
+			etiquette.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
+			etiquette.TextColor3 = Color3.fromRGB(255, 255, 255)
+			etiquette.TextSize = 14
+			etiquette.Font = Enum.Font.GothamBold
+			etiquette.Text = "LOYER PRET !"
+			etiquette.Parent = panneau
+			flechesLoyers[prete.i] = marqueur
+			nouvelleFleche = true
+		end
+	end
+	for index in pairs(flechesLoyers) do
+		if not vues[index] then
+			supprimerFleche(index)
+		end
+	end
+	if nouvelleFleche then
+		sonLoyer:Play()
+	end
+end)
+
+-- ---------- Mini-carte (feature 70)
+local cadreCarte, titreCarte = creerCadre(300, 330)
+titreCarte.Text = "Mini-carte de la ville"
+table.insert(cadres, cadreCarte)
+
+local fondCarte = Instance.new("Frame")
+fondCarte.Size = UDim2.new(1, -30, 0, 240)
+fondCarte.Position = UDim2.new(0, 15, 0, 40)
+fondCarte.BackgroundColor3 = Color3.fromRGB(35, 40, 50)
+fondCarte.BorderSizePixel = 0
+fondCarte.Parent = cadreCarte
+arrondir(fondCarte, 8)
+
+-- bornes du monde : x dans [-260, 330], z dans [-160, 310]
+local carteMinX, carteMaxX = -260, 330
+local carteMinZ, carteMaxZ = -160, 310
+local function versCarte(x, z)
+	local u = (x - carteMinX) / (carteMaxX - carteMinX)
+	local v = (z - carteMinZ) / (carteMaxZ - carteMinZ)
+	return UDim2.new(u, 0, v, 0)
+end
+
+local pointsProprietes = {}
+local function dessinerPoint(position, taille, couleur)
+	local point = Instance.new("Frame")
+	point.Size = UDim2.new(0, taille, 0, taille)
+	point.Position = position
+	point.BackgroundColor3 = couleur
+	point.BorderSizePixel = 0
+	point.AnchorPoint = Vector2.new(0.5, 0.5)
+	point.Parent = fondCarte
+	arrondir(point, taille / 2)
+	return point
+end
+
+-- points statiques : 24 parcelles de base + zones v4
+local POS_PARCELLES = {}
+for ligne = 1, 4 do
+	for colonne = 1, 6 do
+		table.insert(POS_PARCELLES, Vector3.new((colonne - 3.5) * 42, 0, (ligne - 2.5) * 54))
+	end
+end
+table.insert(POS_PARCELLES, Vector3.new(-40, 0, 228))
+table.insert(POS_PARCELLES, Vector3.new(40, 0, 228))
+table.insert(POS_PARCELLES, Vector3.new(-40, 0, 272))
+table.insert(POS_PARCELLES, Vector3.new(40, 0, 272))
+table.insert(POS_PARCELLES, Vector3.new(230, 130, -30))
+table.insert(POS_PARCELLES, Vector3.new(290, 130, -30))
+table.insert(POS_PARCELLES, Vector3.new(230, 130, 30))
+table.insert(POS_PARCELLES, Vector3.new(290, 130, 30))
+table.insert(POS_PARCELLES, Vector3.new(-210, 0, -40))
+table.insert(POS_PARCELLES, Vector3.new(-210, 0, 0))
+table.insert(POS_PARCELLES, Vector3.new(-210, 0, 40))
+table.insert(POS_PARCELLES, Vector3.new(-40, 0, -122))
+table.insert(POS_PARCELLES, Vector3.new(40, 0, -122))
+for _, pos in ipairs(POS_PARCELLES) do
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+
+local etiquetteMeteoCarte = Instance.new("TextLabel")
+etiquetteMeteoCarte.Size = UDim2.new(1, -30, 0, 26)
+etiquetteMeteoCarte.Position = UDim2.new(0, 15, 1, -36)
+etiquetteMeteoCarte.BackgroundTransparency = 1
+etiquetteMeteoCarte.TextColor3 = Color3.fromRGB(200, 210, 230)
+etiquetteMeteoCarte.TextSize = 13
+etiquetteMeteoCarte.Font = Enum.Font.Gotham
+etiquetteMeteoCarte.Text = "Meteo : clair"
+etiquetteMeteoCarte.Parent = cadreCarte
+
+local pionJoueur = dessinerPoint(versCarte(0, 125), 8, Color3.fromRGB(255, 255, 255))
+
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		-- mes proprietes en or, loyers prets en vert
+		for _, point in ipairs(pointsProprietes) do
+			point:Destroy()
+		end
+		pointsProprietes = {}
+		for _, prop in ipairs(infoMondeV4.proprietes) do
+			table.insert(pointsProprietes, dessinerPoint(versCarte(prop.x, prop.z), 8, Color3.fromRGB(255, 200, 60)))
+		end
+		for _, prete in ipairs(infoMondeV4.pretes) do
+			table.insert(pointsProprietes, dessinerPoint(versCarte(prete.x, prete.z), 5, Color3.fromRGB(70, 230, 110)))
+		end
+		local perso = joueur.Character
+		local racine = perso and perso:FindFirstChild("HumanoidRootPart")
+		if racine then
+			pionJoueur.Position = versCarte(racine.Position.X, racine.Position.Z)
+		end
+		local textesMeteo = {clair = "Meteo : clair", pluie = "Meteo : pluie", orage = "Meteo : ORAGE", neige = "Meteo : neige"}
+		etiquetteMeteoCarte.Text = textesMeteo[infoMondeV4.meteo] or "Meteo : clair"
+	end
+end)
+
+local function basculerCarte()
+	basculer(cadreCarte)
+end
+
+-- ---------- Statistiques, graphique, journal, ROI, reventes (features 73, 74, 75, 80)
+local cadreStats, titreStats = creerCadre(480, 440)
+titreStats.Text = "Statistiques & journal"
+table.insert(cadres, cadreStats)
+
+local labelStatsGlobal = Instance.new("TextLabel")
+labelStatsGlobal.Size = UDim2.new(1, -30, 0, 40)
+labelStatsGlobal.Position = UDim2.new(0, 15, 0, 36)
+labelStatsGlobal.BackgroundTransparency = 1
+labelStatsGlobal.TextColor3 = Color3.fromRGB(220, 225, 235)
+labelStatsGlobal.TextSize = 14
+labelStatsGlobal.Font = Enum.Font.Gotham
+labelStatsGlobal.TextXAlignment = Enum.TextXAlignment.Left
+labelStatsGlobal.Text = "Chargement..."
+labelStatsGlobal.Parent = cadreStats
+
+-- graphique de richesse
+local cadreGraphique = Instance.new("Frame")
+cadreGraphique.Size = UDim2.new(1, -30, 0, 70)
+cadreGraphique.Position = UDim2.new(0, 15, 0, 80)
+cadreGraphique.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+cadreGraphique.BorderSizePixel = 0
+cadreGraphique.Parent = cadreStats
+arrondir(cadreGraphique, 6)
+
+local titreGraphique = Instance.new("TextLabel")
+titreGraphique.Size = UDim2.new(1, 0, 0, 14)
+titreGraphique.BackgroundTransparency = 1
+titreGraphique.TextColor3 = Color3.fromRGB(150, 160, 180)
+titreGraphique.TextSize = 11
+titreGraphique.Font = Enum.Font.GothamBold
+titreGraphique.Text = "Richesse (30 dernieres mesures, 1 toutes les 30 s)"
+titreGraphique.Parent = cadreGraphique
+
+-- calculatrice de ROI (feature 75)
+local champPrixROI = Instance.new("TextBox")
+champPrixROI.Size = UDim2.new(0, 130, 0, 26)
+champPrixROI.Position = UDim2.new(0, 15, 0, 160)
+champPrixROI.BackgroundColor3 = Color3.fromRGB(35, 40, 52)
+champPrixROI.TextColor3 = Color3.fromRGB(230, 235, 245)
+champPrixROI.PlaceholderText = "Prix ($)"
+champPrixROI.Text = ""
+champPrixROI.TextSize = 14
+champPrixROI.Font = Enum.Font.Gotham
+champPrixROI.Parent = cadreStats
+arrondir(champPrixROI, 6)
+
+local champRevenuROI = Instance.new("TextBox")
+champRevenuROI.Size = UDim2.new(0, 130, 0, 26)
+champRevenuROI.Position = UDim2.new(0, 155, 0, 160)
+champRevenuROI.BackgroundColor3 = Color3.fromRGB(35, 40, 52)
+champRevenuROI.TextColor3 = Color3.fromRGB(230, 235, 245)
+champRevenuROI.PlaceholderText = "Revenu/min ($)"
+champRevenuROI.Text = ""
+champRevenuROI.TextSize = 14
+champRevenuROI.Font = Enum.Font.Gotham
+champRevenuROI.Parent = cadreStats
+arrondir(champRevenuROI, 6)
+
+local labelROI = Instance.new("TextLabel")
+labelROI.Size = UDim2.new(1, -300, 0, 26)
+labelROI.Position = UDim2.new(0, 295, 0, 160)
+labelROI.BackgroundTransparency = 1
+labelROI.TextColor3 = Color3.fromRGB(255, 215, 90)
+labelROI.TextSize = 13
+labelROI.Font = Enum.Font.GothamBold
+labelROI.TextXAlignment = Enum.TextXAlignment.Left
+labelROI.Text = ""
+labelROI.Parent = cadreStats
+
+local boutonROI = creerBouton("Calculer ROI", UDim2.new(0, 15, 0, 192), Color3.fromRGB(60, 160, 190))
+boutonROI.Parent = cadreStats
+boutonROI.MouseButton1Click:Connect(function()
+	local prix = tonumber(champPrixROI.Text)
+	local revenu = tonumber(champRevenuROI.Text)
+	if not prix or not revenu or prix <= 0 or revenu <= 0 then
+		labelROI.Text = "Entre un prix et un revenu valides !"
+		return
+	end
+	local remboursement = prix / revenu -- minutes
+	local roiHeure = (revenu * 60 / prix) * 100
+	labelROI.Text = string.format("Rembourse en %.0f min | ROI : %.0f %%/h", remboursement, roiHeure)
+end)
+
+-- journal d'activite (feature 74)
+local titreJournal = Instance.new("TextLabel")
+titreJournal.Size = UDim2.new(1, -30, 0, 18)
+titreJournal.Position = UDim2.new(0, 15, 0, 232)
+titreJournal.BackgroundTransparency = 1
+titreJournal.TextColor3 = Color3.fromRGB(255, 215, 90)
+titreJournal.TextSize = 13
+titreJournal.Font = Enum.Font.GothamBold
+titreJournal.TextXAlignment = Enum.TextXAlignment.Left
+titreJournal.Text = "Journal d'activite"
+titreJournal.Parent = cadreStats
+
+local listeJournal = Instance.new("ScrollingFrame")
+listeJournal.Size = UDim2.new(0.5, -22, 0, 140)
+listeJournal.Position = UDim2.new(0, 15, 0, 252)
+listeJournal.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+listeJournal.BorderSizePixel = 0
+listeJournal.ScrollBarThickness = 4
+listeJournal.CanvasSize = UDim2.new(0, 0, 0, 0)
+listeJournal.Parent = cadreStats
+arrondir(listeJournal, 6)
+
+-- historique de revente (feature 80)
+local titreVentes = Instance.new("TextLabel")
+titreVentes.Size = UDim2.new(1, -30, 0, 18)
+titreVentes.Position = UDim2.new(0.5, 7, 0, 232)
+titreVentes.BackgroundTransparency = 1
+titreVentes.TextColor3 = Color3.fromRGB(255, 215, 90)
+titreVentes.TextSize = 13
+titreVentes.Font = Enum.Font.GothamBold
+titreVentes.TextXAlignment = Enum.TextXAlignment.Left
+titreVentes.Text = "Reventes (paye -> vendu)"
+titreVentes.Parent = cadreStats
+
+local listeVentes = Instance.new("ScrollingFrame")
+listeVentes.Size = UDim2.new(0.5, -22, 0, 140)
+listeVentes.Position = UDim2.new(0.5, 7, 0, 252)
+listeVentes.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+listeVentes.BorderSizePixel = 0
+listeVentes.ScrollBarThickness = 4
+listeVentes.CanvasSize = UDim2.new(0, 0, 0, 0)
+listeVentes.Parent = cadreStats
+arrondir(listeVentes, 6)
+
+local function viderListe(cadre)
+	for _, enfant in ipairs(cadre:GetChildren()) do
+		if enfant:IsA("TextLabel") then
+			enfant:Destroy()
+		end
+	end
+end
+
+local function remplirListe(cadre, lignes, couleurTexte)
+	viderListe(cadre)
+	for index, ligne in ipairs(lignes) do
+		local etiquette = Instance.new("TextLabel")
+		etiquette.Size = UDim2.new(1, -10, 0, 20)
+		etiquette.Position = UDim2.new(0, 5, 0, (index - 1) * 20)
+		etiquette.BackgroundTransparency = 1
+		etiquette.TextColor3 = couleurTexte
+		etiquette.TextSize = 12
+		etiquette.Font = Enum.Font.Gotham
+		etiquette.TextXAlignment = Enum.TextXAlignment.Left
+		etiquette.TextTruncate = Enum.TextTruncate.AtEnd
+		etiquette.Text = ligne
+		etiquette.Parent = cadre
+	end
+	cadre.CanvasSize = UDim2.new(0, 0, 0, #lignes * 20)
+end
+
+local function viderGraphique()
+	for _, enfant in ipairs(cadreGraphique:GetChildren()) do
+		if enfant:IsA("Frame") then
+			enfant:Destroy()
+		end
+	end
+end
+
+local function rafraichirStats()
+	task.spawn(function()
+		local ok, resultat = pcall(function()
+			return RemoteProgression:InvokeServer("info")
+		end)
+		if not ok or not resultat or not resultat.ok then
+			return
+		end
+		local stats = resultat.stats or {}
+		labelStatsGlobal.Text = string.format(
+			"Collecte totale : %s $  |  Depenses : %s $  |  Reventes : %s $",
+			formatMontant(stats.totalCollecte or 0),
+			formatMontant(stats.totalDepense or 0),
+			formatMontant(stats.totalRevente or 0)
+		)
+		-- graphique (on ne supprime que les barres, pas le titre)
+		viderGraphique()
+		local histoire = stats.histoire or {}
+		if #histoire >= 2 then
+			local minimum, maximum = math.min(unpack(histoire)), math.max(unpack(histoire))
+			if maximum - minimum < 1 then
+				maximum = minimum + 1
+			end
+			for index, valeur in ipairs(histoire) do
+				local hauteur = math.clamp((valeur - minimum) / (maximum - minimum), 0.04, 1)
+				local barre = Instance.new("Frame")
+				barre.BackgroundColor3 = Color3.fromRGB(90, 180, 250)
+				barre.BorderSizePixel = 0
+				barre.AnchorPoint = Vector2.new(0, 1)
+				barre.Position = UDim2.new((index - 1) / #histoire, 1, 1, -2)
+				barre.Size = UDim2.new(1 / #histoire, -2, hauteur * 0.85, 0)
+				barre.Parent = cadreGraphique
+			end
+		end
+		-- journal
+		local lignesJournal = {}
+		for _, entree in ipairs(resultat.journal or {}) do
+			table.insert(lignesJournal, os.date("%H:%M", entree.t or os.time()) .. "  " .. tostring(entree.txt))
+		end
+		remplirListe(listeJournal, #lignesJournal > 0 and lignesJournal or {"Aucune activite pour le moment."}, Color3.fromRGB(200, 210, 230))
+		-- historique de revente
+		local lignesVentes = {}
+		for _, vente in ipairs(resultat.historiqueVentes or {}) do
+			local gain = (vente.vendu or 0) - (vente.paye or 0)
+			local couleur = gain >= 0 and "+" or ""
+			table.insert(lignesVentes, string.format("%s : %s -> %s (%s%s $)", tostring(vente.nom), formatMontant(vente.paye or 0), formatMontant(vente.vendu or 0), couleur, formatMontant(gain)))
+		end
+		remplirListe(listeVentes, #lignesVentes > 0 and lignesVentes or {"Aucune revente pour le moment."}, Color3.fromRGB(200, 210, 230))
+	end)
+end
+
+boutonStats.MouseButton1Click:Connect(function()
+	basculer(cadreStats)
+	if cadreStats.Visible then
+		rafraichirStats()
+	end
+end)
+
+boutonCarte.MouseButton1Click:Connect(basculerCarte)
+
+boutonLangue.MouseButton1Click:Connect(function()
+	langueIndex = (langueIndex % #LANGUES) + 1
+	appliquerLangue()
+end)
+
+-- ---------- Mode performances pour petites configs (feature 78)
+local modePerf = false
+boutonPerf.MouseButton1Click:Connect(function()
+	modePerf = not modePerf
+	local eclairage = game:GetService("Lighting")
+	eclairage.GlobalShadows = not modePerf
+	if modePerf then
+		eclairage.FogEnd = 100000
+		eclairage.Bloom.Enabled = false
+		eclairage.SunRays.Enabled = false
+	else
+		eclairage.Bloom.Enabled = true
+		eclairage.SunRays.Enabled = true
+	end
+	local villeDossier = workspace:FindFirstChild("Ville")
+	if villeDossier then
+		local meteo = villeDossier:FindFirstChild("Ville_Meteo")
+		if meteo then
+			meteo.Parent = modePerf and nil or villeDossier
+		end
+		local foules = villeDossier:FindFirstChild("Foules")
+		if foules then
+			foules.Parent = modePerf and nil or villeDossier
+		end
+	end
+	afficherNotification(modePerf and "Mode performances active (ombres et decor desactives)." or "Graphismes restaures.", true)
+end)
+
+-- ---------- Masquer les autres joueurs (feature 79)
+local joueursMasques = false
+boutonJoueurs.MouseButton1Click:Connect(function()
+	joueursMasques = not joueursMasques
+	afficherNotification(joueursMasques and "Autres joueurs masques." or "Autres joueurs visibles.", true)
+end)
+
+RunServiceV4.RenderStepped:Connect(function()
+	if joueursMasques then
+		for _, autreJoueur in ipairs(Players:GetPlayers()) do
+			if autreJoueur ~= joueur and autreJoueur.Character then
+				for _, descendant in ipairs(autreJoueur.Character:GetDescendants()) do
+					if descendant:IsA("BasePart") or descendant:IsA("Decal") then
+						descendant.LocalTransparencyModifier = 1
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- ---------- Vue drone / cinema (feature 71)
+local vueDrone = false
+local angleDrone = 0
+
+UserInputServiceV4.InputBegan:Connect(function(entree, traite)
+	if traite then
+		return
+	end
+	if entree.KeyCode == Enum.KeyCode.C then
+		vueDrone = not vueDrone
+		if vueDrone then
+			cameraV4.CameraType = Enum.CameraType.Scriptable
+			afficherNotification("Vue drone : C pour revenir a la camera normale.", true)
+		else
+			cameraV4.CameraType = Enum.CameraType.Custom
+		end
+	elseif entree.KeyCode == Enum.KeyCode.M then
+		basculerCarte()
+	end
+end)
+
+RunServiceV4.RenderStepped:Connect(function(delta)
+	if vueDrone then
+		angleDrone = angleDrone + delta * 0.12
+		local centre = Vector3.new(0, 120, 60)
+		local position = centre + Vector3.new(math.cos(angleDrone) * 180, math.sin(angleDrone * 0.7) * 20, math.sin(angleDrone) * 180)
+		cameraV4.CFrame = CFrame.lookAt(position, centre + Vector3.new(0, -40, 0))
+	end
+end)
+
+-- bouton retour au drone : clic gauche quitte la vue drone
+UserInputServiceV4.InputBegan:Connect(function(entree, traite)
+	if not traite and entree.UserInputType == Enum.UserInputType.MouseButton1 and vueDrone then
+		vueDrone = false
+		cameraV4.CameraType = Enum.CameraType.Custom
+	end
+end)
+
+-- applique la langue de depart
+appliquerLangue()
