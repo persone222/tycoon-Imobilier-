@@ -1,4 +1,4 @@
-# Tycoon Investisseur v5 🏗️
+# Tycoon Investisseur v6 🏗️
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,32 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v6 — Bâtiments, quartiers et terrains à construire 🏗️
+
+- **7 nouveaux bâtiments** :
+
+  | # | Bâtiment | Prix | Loyer/min |
+  |---|----------|------|-----------|
+  | 19 | Terrain vide | 500 $ | — (à construire !) |
+  | 20 | Kiosque | 400 $ | 20 $ |
+  | 21 | Station-service | 120k $ | 1 600 $ |
+  | 22 | Pharmacie | 90k $ | 1 200 $ |
+  | 23 | Supermarché | 350k $ | 2 400 $ |
+  | 24 | Cinéma | 800k $ | 4 500 $ |
+  | 25 | Musée | 1,5M $ | 7 000 $ |
+
+- **Achète un terrain vide (500 $) puis construis ce que tu veux dessus** : appuie sur **E** devant ton terrain → un menu s'ouvre avec tout le catalogue (Maison à Pyramide d'or). Le prix suit le marché du moment. Chaque bâtiment a son décor : auvent rayé du kiosque, pompes et auvent de la station-service, croix verte de la pharmacie, facade vitrée + caddies du supermarché, marquise lumineuse + écran du cinéma, fronton + obélisque doré du musée.
+- **3 nouveaux quartiers à l'est** (nouveau plateau d'herbe relié par une route, indices 38–46) :
+
+  | Quartier | Bâtiments |
+  |----------|-----------|
+  | Quartier Culturel | Cinéma, Musée, 1 terrain à bâtir |
+  | Quartier du Commerce | Station-service, Pharmacie, Supermarché |
+  | Quartier Village | 2 kiosques pas chers, 1 terrain à bâtir |
+
+- **5 terrains vides au total** : 3 dans la ville de base (parcelles 6, 12 et 24) + 2 dans les nouveaux quartiers. Ils sont sauvegardés : si tu achètes un terrain sans construire, il est encore là à ton retour.
+- Mini-carte (M) mise à jour avec les 9 nouvelles parcelles de l'est.
 
 ## Nouveautés v5 — Formes, tutoriel et quartiers 🏗️
 

@@ -19,6 +19,7 @@ local RemoteInfoMonde = remotes:WaitForChild("InfoMonde")
 local RemoteProgression = remotes:WaitForChild("Progression")
 local RemotePersonnaliser = remotes:WaitForChild("Personnaliser")
 local RemoteEffet = remotes:WaitForChild("Effet")
+local RemoteConstruire = remotes:WaitForChild("Construire")
 local BadgeService = game:GetService("BadgeService")
 local TextService = game:GetService("TextService")
 
@@ -62,6 +63,14 @@ local TYPES_BATIMENTS = {
 	{nom = "Hopital", prix = 120000, revenu = 1500, couleur = Color3.fromRGB(235, 240, 245), largeur = 16, profondeur = 14, hauteur = 18, service = "sante", bonusService = 0.10},
 	{nom = "Ecole", prix = 60000, revenu = 700, couleur = Color3.fromRGB(220, 175, 95), largeur = 16, profondeur = 12, hauteur = 10, service = "education", bonusService = 0.05},
 	{nom = "Caserne de pompiers", prix = 80000, revenu = 900, couleur = Color3.fromRGB(200, 70, 60), largeur = 16, profondeur = 12, hauteur = 12, service = "pompiers"},
+	-- v6 : terrain vide constructible + nouveaux batiments (indices 19 a 25)
+	{nom = "Terrain vide", prix = 500, revenu = 0, couleur = Color3.fromRGB(140, 110, 75), largeur = 12, profondeur = 12, hauteur = 1, terrainVide = true},
+	{nom = "Kiosque", prix = 400, revenu = 20, couleur = Color3.fromRGB(250, 160, 60), largeur = 8, profondeur = 8, hauteur = 5},
+	{nom = "Station-service", prix = 120000, revenu = 1600, couleur = Color3.fromRGB(225, 225, 230), largeur = 16, profondeur = 14, hauteur = 8},
+	{nom = "Pharmacie", prix = 90000, revenu = 1200, couleur = Color3.fromRGB(120, 235, 150), largeur = 14, profondeur = 12, hauteur = 9},
+	{nom = "Supermarche", prix = 350000, revenu = 2400, couleur = Color3.fromRGB(90, 170, 90), largeur = 20, profondeur = 16, hauteur = 12},
+	{nom = "Cinema", prix = 800000, revenu = 4500, couleur = Color3.fromRGB(75, 75, 95), largeur = 20, profondeur = 18, hauteur = 16},
+	{nom = "Musee", prix = 1500000, revenu = 7000, couleur = Color3.fromRGB(225, 210, 180), largeur = 18, profondeur = 16, hauteur = 14},
 }
 
 local SPECIALES = {
@@ -87,6 +96,10 @@ local CONFIG_PARCELLES = {
 	[19] = {speciale = "aeroport"},
 	[20] = {speciale = "port"},
 	[21] = {type = 10},
+	-- v6 : terrains vides constructibles dans la ville de base
+	[6] = {type = 19},
+	[12] = {type = 19},
+	[24] = {type = 19},
 }
 
 local CODES_PROMO = {
@@ -111,6 +124,9 @@ local initialiserProgression
 local declencherIncendie
 local enregistrerJournal
 local lancerUrgence
+-- Declarations anticipees v6 (assignees en fin de script)
+local creerTerrainVide
+local ouvrirMenuConstruire
 local PETS, MONTURES, TENUES, STYLES_VOITURE, TROPHEES, TITRES, PALIERS_RICHESSE
 
 local etatMonde = {
@@ -584,6 +600,56 @@ local function decorerBatiment(donnees, modele, t, pos, hauteur, largeur, profon
 		partie("Pierre1", Vector3.new(2.5, 1.5, 2), CFrame.new(base + Vector3.new(-6, 0.75, 5)) * CFrame.Angles(0, 0.4, 0), Color3.fromRGB(150, 145, 135), Enum.Material.Slate)
 		partie("Pierre2", Vector3.new(1.8, 1, 1.6), CFrame.new(base + Vector3.new(7, 0.5, -4)) * CFrame.Angles(0, 1.2, 0), Color3.fromRGB(150, 145, 135), Enum.Material.Slate)
 		partie("Buisson", Vector3.new(3, 1.6, 3), CFrame.new(base + Vector3.new(2, 0.8, 8)), Color3.fromRGB(110, 150, 80), Enum.Material.Grass)
+	elseif typeI == 20 then
+		-- v6 Kiosque : comptoir, auvent raye et enseigne
+		partie("Comptoir", Vector3.new(largeur * 0.8, 1.2, 1.2), CFrame.new(facade + Vector3.new(0, 1.2, 1)), Color3.fromRGB(200, 150, 100), Enum.Material.Wood)
+		partie("AuventKiosque", Vector3.new(largeur + 2, 0.4, 3.4), CFrame.new(base + Vector3.new(0, hauteur + 0.6, 1.4)), Color3.fromRGB(235, 85, 85), Enum.Material.Fabric)
+		partie("AuventKiosque2", Vector3.new(largeur + 2, 0.4, 1.6), CFrame.new(base + Vector3.new(0, hauteur + 1, 3.4)), Color3.fromRGB(250, 250, 245), Enum.Material.Fabric)
+		partie("EnseigneKiosque", Vector3.new(largeur * 0.6, 0.9, 0.3), CFrame.new(facade + Vector3.new(0, hauteur - 1, 0.15)), Color3.fromRGB(255, 200, 90), Enum.Material.Neon)
+	elseif typeI == 21 then
+		-- v6 Station-service : auvent sur piliers + deux pompes
+		partie("AuventStation", Vector3.new(largeur * 1.1, 0.8, profondeur * 0.7), CFrame.new(base + Vector3.new(0, 5.5, -1)), Color3.fromRGB(235, 60, 60))
+		for dx = -1, 1, 2 do
+			partie("PilierStation", Vector3.new(1, 5.5, 1), CFrame.new(base + Vector3.new(dx * largeur * 0.35, 2.75, -1)), Color3.fromRGB(160, 160, 170), Enum.Material.Metal)
+		end
+		for dx = -1, 1, 2 do
+			partie("Pompe" .. dx, Vector3.new(1.4, 3, 1), CFrame.new(base + Vector3.new(dx * 3.5, 1.5, -1)), Color3.fromRGB(230, 90, 60), Enum.Material.Metal)
+			partie("EcranPompe", Vector3.new(0.8, 1, 0.2), CFrame.new(base + Vector3.new(dx * 3.5, 2, -0.4)), fenetre, Enum.Material.Glass)
+		end
+		partie("BandeStation", Vector3.new(largeur * 0.7, 1.2, 0.3), CFrame.new(facade + Vector3.new(0, hauteur - 2, 0.15)), Color3.fromRGB(235, 60, 60), Enum.Material.Neon)
+	elseif typeI == 22 then
+		-- v6 Pharmacie : croix verte neon + vitrine
+		partie("CroixPhH", Vector3.new(3.2, 1, 0.4), CFrame.new(facade + Vector3.new(0, hauteur - 1.6, 0.15)), Color3.fromRGB(60, 230, 120), Enum.Material.Neon)
+		partie("CroixPhV", Vector3.new(1, 3.2, 0.4), CFrame.new(facade + Vector3.new(0, hauteur - 1.6, 0.15)), Color3.fromRGB(60, 230, 120), Enum.Material.Neon)
+		partie("VitrinePh", Vector3.new(largeur * 0.65, 3, 0.3), CFrame.new(facade + Vector3.new(0, 2, 0.1)), fenetre, Enum.Material.Glass)
+		partie("AuventPh", Vector3.new(largeur * 0.75, 0.3, 2.4), CFrame.new(facade + Vector3.new(0, 4, 1.2)), Color3.fromRGB(90, 200, 130))
+	elseif typeI == 23 then
+		-- v6 Supermarche : grande facade vitree, panneaux du toit et caddies
+		partie("FacadeSuper", Vector3.new(largeur * 0.85, hauteur * 0.5, 0.3), CFrame.new(facade + Vector3.new(0, hauteur * 0.3, 0.15)), fenetre, Enum.Material.Glass)
+		partie("BandeauSuper", Vector3.new(largeur * 0.85, 1.6, 0.3), CFrame.new(facade + Vector3.new(0, hauteur - 1.4, 0.15)), Color3.fromRGB(120, 255, 140), Enum.Material.Neon)
+		for dx = -1, 1 do
+			partie("PanoduToit" .. dx, Vector3.new(4, 3, 0.4), CFrame.new(base + Vector3.new(dx * 5, hauteur + 1.5, 0)), Color3.fromRGB(220, 235, 245), Enum.Material.Metal)
+		end
+		for dx = -1, 1, 2 do
+			partie("Caddie" .. dx, Vector3.new(1.2, 1.4, 1), CFrame.new(base + Vector3.new(dx * (largeur / 2 + 1.5), 0.7, profondeur / 2 + 1)), Color3.fromRGB(190, 195, 205), Enum.Material.Metal)
+		end
+	elseif typeI == 24 then
+		-- v6 Cinema : marquise lumineuse, affiches et grand ecran sur le toit
+		partie("MarquiseCine", Vector3.new(largeur * 0.9, 1.2, 4), CFrame.new(facade + Vector3.new(0, 5.5, 2)), Color3.fromRGB(255, 90, 160), Enum.Material.Neon)
+		for dx = -1, 1 do
+			partie("Affiche" .. dx, Vector3.new(3, 4.5, 0.3), CFrame.new(facade + Vector3.new(dx * 6, 3, 0.3)), Color3.fromRGB(90, 180, 255), Enum.Material.Glass)
+		end
+		partie("EcranCine", Vector3.new(largeur * 0.7, hauteur * 0.4, 0.5), CFrame.new(base + Vector3.new(0, hauteur + hauteur * 0.2, 0)), Color3.fromRGB(120, 220, 255), Enum.Material.Neon)
+		partie("PorteCine", Vector3.new(3.4, 4, 0.4), CFrame.new(facade + Vector3.new(0, 2, 0.15)), Color3.fromRGB(60, 60, 80), Enum.Material.Metal)
+	elseif typeI == 25 then
+		-- v6 Musee : fronton triangulaire, obelisque et bannieres
+		wedge("Fronton", Vector3.new(largeur * 0.5, 3, profondeur * 0.5),
+			CFrame.new(base + Vector3.new(0, hauteur + 1.5, 0)) * CFrame.Angles(0, math.rad(180), 0), Color3.fromRGB(235, 220, 190), Enum.Material.Marble)
+		partie("Obelisque", Vector3.new(1.6, 9, 1.6), CFrame.new(base + Vector3.new(largeur / 2 + 3, 4.5, -profondeur / 2 + 2)), Color3.fromRGB(200, 185, 150), Enum.Material.Marble)
+		partie("PointeObelisque", Vector3.new(1, 1.6, 1), CFrame.new(base + Vector3.new(largeur / 2 + 3, 9.5, -profondeur / 2 + 2)), Color3.fromRGB(255, 215, 90), Enum.Material.Metal)
+		for dx = -1, 1, 2 do
+			partie("BanniereMusee" .. dx, Vector3.new(1.6, 5, 0.3), CFrame.new(facade + Vector3.new(dx * largeur * 0.3, hauteur * 0.55, 0.15)), Color3.fromRGB(170, 60, 140), Enum.Material.Fabric)
+		end
 	elseif typeI >= 14 then
 		-- Batiments de luxe : colonnes dorees + boule doree au sommet
 		for dx = -1, 1, 2 do
@@ -1118,6 +1184,10 @@ local function appliquerEtats(donnees)
 				donnees.promptPrincipal.ActionText = "Collecter le loyer"
 			end
 			donnees.promptAmeliorer.Enabled = false
+		elseif donnees.typeIndex == 19 then
+			-- v6 : terrain vide -> ouvre le menu de construction
+			donnees.promptPrincipal.ActionText = "Construire un batiment (E)"
+			donnees.promptAmeliorer.Enabled = false
 		else
 			donnees.promptPrincipal.ActionText = "Collecter le loyer"
 			local ameliorable = not t.historique and donnees.speciale ~= "centre-commercial" and donnees.niveau < NIVEAU_MAX
@@ -1179,6 +1249,11 @@ local function libererParcelle(donnees)
 		donnees.batiment:Destroy()
 		donnees.batiment = nil
 	end
+	-- v6 : efface le decor du terrain vide
+	if donnees.lotDecor then
+		donnees.lotDecor:Destroy()
+		donnees.lotDecor = nil
+	end
 	if donnees.boutiques then
 		for _, boutique in ipairs(donnees.boutiques) do
 			boutique.etat = "libre"
@@ -1236,6 +1311,9 @@ local function acheter(joueur, donnees)
 		if donnees.speciale == "parc" then
 			lancerMontagnesRusses(donnees)
 		end
+	elseif donnees.typeIndex == 19 then
+		-- v6 : terrain vide constructible, pas de batiment pour l'instant
+		creerTerrainVide(donnees)
 	else
 		creerBatiment(donnees)
 		jouerConstruction(donnees, TYPES_BATIMENTS[donnees.typeIndex].phases == true)
@@ -1604,6 +1682,8 @@ for ligne = 1, 4 do
 				acheter(joueur, donnees)
 			elseif donnees.etat == "possede" and donnees.ouvertCo and not donnees.coproprietaire and donnees.proprietaire ~= joueur then
 				gererCoPropriete(joueur, donnees)
+			elseif donnees.etat == "possede" and donnees.typeIndex == 19 then
+				ouvrirMenuConstruire(joueur, donnees)
 			else
 				collecter(joueur, donnees)
 			end
@@ -2168,6 +2248,17 @@ local function restaurerParcelles(joueur, parcellesSauvegardees)
 						lancerMontagnesRusses(donnees)
 					end
 				end
+			elseif info.t == 19 then
+				-- v6 : terrain vide sauvegarde, on recree le lot sans batiment
+				donnees.etat = "possede"
+				donnees.proprietaire = joueur
+				donnees.typeIndex = 19
+				donnees.niveau = 1
+				donnees.investi = tonumber(info.i) or TYPES_BATIMENTS[19].prix
+				donnees.loyer = 0
+				creerTerrainVide(donnees)
+				appliquerEtats(donnees)
+				majPanneau(donnees)
 			elseif info.t and TYPES_BATIMENTS[info.t] then
 				donnees.etat = "possede"
 				donnees.proprietaire = joueur
@@ -3982,6 +4073,8 @@ local function creerParcelleAvancee(index, position, options)
 			acheter(joueur, donnees)
 		elseif donnees.etat == "possede" and donnees.ouvertCo and not donnees.coproprietaire and donnees.proprietaire ~= joueur then
 			gererCoPropriete(joueur, donnees)
+		elseif donnees.etat == "possede" and donnees.typeIndex == 19 then
+			ouvrirMenuConstruire(joueur, donnees)
 		else
 			collecter(joueur, donnees)
 		end
@@ -4774,3 +4867,211 @@ end)
 -- ============================================================ v4 : zones deserte et fantome, bonus de valorisation
 -- La zone deserte monte en valeur : le multiplicateur est applique dans multiplicateurRevenu
 -- (voir la section economique). Les parcelles fantomes sont a prix casse via le prompt d'achat.
+
+-- ============================================================ v6 : terrains vides, construction libre et nouveaux quartiers
+
+-- Lot visible sur un terrain vide : sol en herbe + panneau "A CONSTRUIRE"
+function creerTerrainVide(donnees)
+	if donnees.lotDecor then
+		donnees.lotDecor:Destroy()
+		donnees.lotDecor = nil
+	end
+	local modele = Instance.new("Model")
+	modele.Name = "TerrainVide_" .. tostring(donnees.index)
+	local pos = donnees.position
+	local solLot = Instance.new("Part")
+	solLot.Name = "SolLot"
+	solLot.Anchored = true
+	solLot.Size = Vector3.new(14, 0.4, 14)
+	solLot.Color = Color3.fromRGB(125, 155, 80)
+	solLot.Material = Enum.Material.Grass
+	solLot.CFrame = CFrame.new(pos + Vector3.new(0, 1.2, 0))
+	solLot.Parent = modele
+	-- petite cloture en bois autour du lot
+	for _, cote in ipairs({
+		{Vector3.new(0, 0, -7), Vector3.new(14, 1, 0.5)},
+		{Vector3.new(0, 0, 7), Vector3.new(14, 1, 0.5)},
+		{Vector3.new(-7, 0, 0), Vector3.new(0.5, 1, 14)},
+		{Vector3.new(7, 0, 0), Vector3.new(0.5, 1, 14)},
+	}) do
+		local barriere = Instance.new("Part")
+		barriere.Anchored = true
+		barriere.Size = cote[2]
+		barriere.Color = Color3.fromRGB(160, 120, 75)
+		barriere.Material = Enum.Material.Wood
+		barriere.CFrame = CFrame.new(pos + Vector3.new(0, 1.9, 0) + cote[1])
+		barriere.Parent = modele
+	end
+	-- panneau "terrain a construire"
+	local poteau = Instance.new("Part")
+	poteau.Anchored = true
+	poteau.Size = Vector3.new(0.4, 5, 0.4)
+	poteau.Color = Color3.fromRGB(120, 85, 50)
+	poteau.Material = Enum.Material.Wood
+	poteau.CFrame = CFrame.new(pos + Vector3.new(0, 3.5, 0))
+	poteau.Parent = modele
+	local panneau = Instance.new("BillboardGui")
+	panneau.Size = UDim2.new(0, 190, 0, 60)
+	panneau.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+	panneau.MaxDistance = 90
+	panneau.Adornee = poteau
+	panneau.Parent = poteau
+	local etiquette = Instance.new("TextLabel")
+	etiquette.Size = UDim2.new(1, 0, 1, 0)
+	etiquette.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	etiquette.BackgroundTransparency = 0.15
+	etiquette.TextColor3 = Color3.fromRGB(140, 235, 150)
+	etiquette.TextSize = 14
+	etiquette.Font = Enum.Font.GothamBold
+	etiquette.TextWrapped = true
+	etiquette.Text = "TERRAIN VIDE\nAppuie sur E pour construire !"
+	etiquette.Parent = panneau
+	modele.Parent = ville
+	donnees.lotDecor = modele
+end
+
+-- Ouvre le menu de construction chez le client (menu Construire)
+function ouvrirMenuConstruire(joueur, donnees)
+	if donnees.etat ~= "possede" then
+		return
+	end
+	if donnees.proprietaire ~= joueur and donnees.coproprietaire ~= joueur then
+		return
+	end
+	if donnees.typeIndex ~= 19 then
+		collecter(joueur, donnees)
+		return
+	end
+	RemoteEffet:FireClient(joueur, "menuConstruire", donnees.index)
+end
+
+-- Remote Construire : catalogue des batiments + construction sur un terrain vide
+RemoteConstruire.OnServerInvoke = function(joueur, action, indexParcelle, typeChoix)
+	if action == "liste" then
+		local liste = {}
+		for i, t in ipairs(TYPES_BATIMENTS) do
+			if i ~= 19 then
+				table.insert(liste, {id = i, nom = t.nom, prix = t.prix, revenu = t.revenu})
+			end
+		end
+		return {ok = true, liste = liste}
+	elseif action == "construire" then
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return {ok = false, message = "Chargement de tes donnees... reessaie dans un instant !"}
+		end
+		local donnees = parcelles[tonumber(indexParcelle) or 0]
+		if not donnees then
+			return {ok = false, message = "Parcelle introuvable."}
+		end
+		if donnees.etat ~= "possede" then
+			return {ok = false, message = "Tu dois d'abord acheter ce terrain !"}
+		end
+		if donnees.proprietaire ~= joueur and donnees.coproprietaire ~= joueur then
+			return {ok = false, message = "Ce terrain n'est pas a toi !"}
+		end
+		if donnees.typeIndex ~= 19 then
+			return {ok = false, message = "Il y a deja un batiment ici !"}
+		end
+		local t = TYPES_BATIMENTS[tonumber(typeChoix) or 0]
+		if not t or tonumber(typeChoix) == 19 then
+			return {ok = false, message = "Batiment inconnu."}
+		end
+		-- prix avec le marche et l'inflation du moment (comme prixActuel)
+		local prix = math.floor(t.prix * etatMonde.marche.mult * etatMonde.inflation)
+		if d.argent < prix then
+			return {ok = false, message = "Pas assez d'argent pour " .. t.nom .. " (" .. formatMontant(prix) .. " $)"}
+		end
+		definirArgent(joueur, d.argent - prix)
+		donnees.typeIndex = tonumber(typeChoix)
+		donnees.niveau = 1
+		donnees.investi = prix
+		donnees.loyer = 0
+		creerTerrainVide(donnees) -- nettoie l'ancien lot avant de batir
+		if donnees.lotDecor then
+			donnees.lotDecor:Destroy()
+			donnees.lotDecor = nil
+		end
+		creerBatiment(donnees)
+		jouerConstruction(donnees, t.phases == true)
+		appliquerEtats(donnees)
+		majPanneau(donnees)
+		notifier(joueur, "Construction terminee : " .. t.nom .. " pour " .. formatMontant(prix) .. " $ !", true)
+		-- statistiques, journal, XP, quete et trophees
+		d.stats = d.stats or {}
+		d.stats.totalDepense = (d.stats.totalDepense or 0) + prix
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Construction : " .. t.nom .. " (" .. formatMontant(prix) .. " $)")
+		end
+		if gagnerXP then
+			gagnerXP(joueur, 15)
+		end
+		if d.quete and d.quete.type == "acheter" and not d.quete.faite and os.date("%j") == d.quete.jour then
+			d.quete.progression = (d.quete.progression or 0) + 1
+			if d.quete.progression >= d.quete.objectif then
+				notifier(joueur, "Quete accomplie ! Ouvre le panneau Progression pour la reclamer.", true)
+			end
+		end
+		if verifierTrophees then
+			verifierTrophees(joueur)
+		end
+		return {ok = true, message = t.nom .. " construit !"}
+	end
+	return {ok = false, message = "Action inconnue."}
+end
+
+-- ============================================================ v6 : plateau est, route de liaison et 3 nouveaux quartiers
+local plateauEst = creerPartie(Vector3.new(130, 2, 300), Vector3.new(215, -0.5, 0), Color3.fromRGB(110, 170, 85), Enum.Material.Grass)
+plateauEst.Name = "PlateauEst"
+-- routes du plateau (entre les quartiers) + route de liaison avec la ville
+creerPartie(Vector3.new(126, 0.2, 10), Vector3.new(215, 0.2, -30), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+creerPartie(Vector3.new(126, 0.2, 10), Vector3.new(215, 0.2, 30), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+creerPartie(Vector3.new(16, 0.2, 12), Vector3.new(145, 0.2, 0), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+
+-- 9 parcelles (indices 38 a 46) : x = 185 / 215 / 245, z = -60 / 0 / 60
+-- Quartier Culturel (nord, z = -60) : Cinema, Musee, terrain a batir
+creerParcelleAvancee(38, Vector3.new(185, 0, -60), {typeIndex = 24, socleCouleur = Color3.fromRGB(190, 150, 220)})
+creerParcelleAvancee(39, Vector3.new(215, 0, -60), {typeIndex = 25, socleCouleur = Color3.fromRGB(190, 150, 220)})
+creerParcelleAvancee(40, Vector3.new(245, 0, -60), {typeIndex = 19, socleCouleur = Color3.fromRGB(190, 150, 220)})
+-- Quartier du Commerce (centre, z = 0) : Station-service, Pharmacie, Supermarche
+creerParcelleAvancee(41, Vector3.new(185, 0, 0), {typeIndex = 21, socleCouleur = Color3.fromRGB(120, 200, 140)})
+creerParcelleAvancee(42, Vector3.new(215, 0, 0), {typeIndex = 22, socleCouleur = Color3.fromRGB(120, 200, 140)})
+creerParcelleAvancee(43, Vector3.new(245, 0, 0), {typeIndex = 23, socleCouleur = Color3.fromRGB(120, 200, 140)})
+-- Quartier Village (sud, z = 60) : deux kiosques pas chers + un terrain a batir
+creerParcelleAvancee(44, Vector3.new(185, 0, 60), {typeIndex = 20, socleCouleur = Color3.fromRGB(240, 200, 120)})
+creerParcelleAvancee(45, Vector3.new(215, 0, 60), {typeIndex = 20, socleCouleur = Color3.fromRGB(240, 200, 120)})
+creerParcelleAvancee(46, Vector3.new(245, 0, 60), {typeIndex = 19, socleCouleur = Color3.fromRGB(240, 200, 120)})
+
+-- panneaux des 3 nouveaux quartiers
+local QUARTIERS_EST = {
+	{x = 160, z = -60, texte = "QUARTIER CULTUREL\nCinema 800k - Musee 1.5M $"},
+	{x = 160, z = 0, texte = "QUARTIER DU COMMERCE\n90k - 350k $"},
+	{x = 160, z = 60, texte = "QUARTIER VILLAGE\nPas cher : 400 $ - kiosques"},
+}
+for _, q in ipairs(QUARTIERS_EST) do
+	local poteauQ = Instance.new("Part")
+	poteauQ.Anchored = true
+	poteauQ.Size = Vector3.new(1, 12, 1)
+	poteauQ.Color = Color3.fromRGB(60, 60, 65)
+	poteauQ.Material = Enum.Material.Metal
+	poteauQ.CFrame = CFrame.new(q.x, 6, q.z)
+	poteauQ.Parent = ville
+	local panneauQ = Instance.new("BillboardGui")
+	panneauQ.Size = UDim2.new(0, 260, 0, 80)
+	panneauQ.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
+	panneauQ.MaxDistance = 250
+	panneauQ.AlwaysOnTop = false
+	panneauQ.Adornee = poteauQ
+	panneauQ.Parent = poteauQ
+	local etiquetteQ = Instance.new("TextLabel")
+	etiquetteQ.Size = UDim2.new(1, 0, 1, 0)
+	etiquetteQ.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	etiquetteQ.BackgroundTransparency = 0.15
+	etiquetteQ.TextColor3 = Color3.fromRGB(255, 215, 90)
+	etiquetteQ.TextSize = 15
+	etiquetteQ.Font = Enum.Font.GothamBold
+	etiquetteQ.TextWrapped = true
+	etiquetteQ.Text = q.texte
+	etiquetteQ.Parent = panneauQ
+end
+-- fin v6

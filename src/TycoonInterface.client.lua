@@ -1938,3 +1938,124 @@ task.spawn(function()
 		task.wait(4)
 	end
 end)
+
+-- ============================================================ v6 : menu de construction sur les terrains vides
+local RemoteConstruire = remotes:WaitForChild("Construire")
+
+local cadreConstruire, titreConstruire = creerCadre(440, 440)
+titreConstruire.Text = "CONSTRUIRE — TERRAIN VIDE"
+table.insert(cadres, cadreConstruire)
+
+local listeConstruire = Instance.new("ScrollingFrame")
+listeConstruire.Size = UDim2.new(1, -30, 1, -90)
+listeConstruire.Position = UDim2.new(0, 15, 0, 42)
+listeConstruire.BackgroundTransparency = 1
+listeConstruire.BorderSizePixel = 0
+listeConstruire.ScrollBarThickness = 6
+listeConstruire.CanvasSize = UDim2.new(0, 0, 0, 0)
+listeConstruire.Parent = cadreConstruire
+local dispositionConstruire = Instance.new("UIListLayout")
+dispositionConstruire.Padding = UDim.new(0, 6)
+dispositionConstruire.SortOrder = Enum.SortOrder.LayoutOrder
+dispositionConstruire.Parent = listeConstruire
+
+local etiquetteConseil = Instance.new("TextLabel")
+etiquetteConseil.Size = UDim2.new(1, -30, 0, 30)
+etiquetteConseil.Position = UDim2.new(0, 15, 1, -38)
+etiquetteConseil.BackgroundTransparency = 1
+etiquetteConseil.TextColor3 = Color3.fromRGB(200, 210, 230)
+etiquetteConseil.TextSize = 12
+etiquetteConseil.Font = Enum.Font.Gotham
+etiquetteConseil.TextWrapped = true
+etiquetteConseil.Text = "Choisis un batiment a construire sur ton terrain. Le prix suit le marche !"
+etiquetteConseil.Parent = cadreConstruire
+
+local boutonFermerConstruire = Instance.new("TextButton")
+boutonFermerConstruire.Size = UDim2.new(0, 90, 0, 28)
+boutonFermerConstruire.Position = UDim2.new(1, -100, 0, 6)
+boutonFermerConstruire.BackgroundColor3 = Color3.fromRGB(200, 70, 70)
+boutonFermerConstruire.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonFermerConstruire.TextSize = 13
+boutonFermerConstruire.Font = Enum.Font.GothamBold
+boutonFermerConstruire.Text = "Fermer"
+boutonFermerConstruire.Parent = cadreConstruire
+arrondir(boutonFermerConstruire, 8)
+boutonFermerConstruire.MouseButton1Click:Connect(function()
+	cadreConstruire.Visible = false
+end)
+
+local indexParcelleConstruire = nil
+local catalogueConstruit = false
+
+local function chargerCatalogue()
+	if catalogueConstruit then
+		return
+	end
+	local ok, resultat = pcall(function()
+		return RemoteConstruire:InvokeServer("liste")
+	end)
+	if not ok or not resultat or not resultat.ok then
+		return
+	end
+	catalogueConstruit = true
+	for ordre, t in ipairs(resultat.liste or {}) do
+		local boutonB = Instance.new("TextButton")
+		boutonB.Size = UDim2.new(1, -10, 0, 46)
+		boutonB.BackgroundColor3 = Color3.fromRGB(40, 45, 58)
+		boutonB.TextColor3 = Color3.fromRGB(235, 240, 250)
+		boutonB.TextSize = 13
+		boutonB.Font = Enum.Font.GothamBold
+		boutonB.Text = t.nom .. "\n" .. formatMontant(t.prix) .. " $  -  " .. formatMontant(t.revenu) .. " $/min"
+		boutonB.LayoutOrder = ordre
+		boutonB.Parent = listeConstruire
+		arrondir(boutonB, 8)
+		local idType = t.id
+		boutonB.MouseButton1Click:Connect(function()
+			if not indexParcelleConstruire then
+				return
+			end
+			local bon, reponse = pcall(function()
+				return RemoteConstruire:InvokeServer("construire", indexParcelleConstruire, idType)
+			end)
+			if bon and reponse then
+				afficherNotification(reponse.message or "", reponse.ok)
+				if reponse.ok then
+					cadreConstruire.Visible = false
+				end
+			end
+		end)
+	end
+	listeConstruire.CanvasSize = UDim2.new(0, 0, 0, #resultat.liste * 52 + 10)
+end
+
+local function ouvrirMenuConstruire(indexParcelle)
+	indexParcelleConstruire = indexParcelle
+	chargerCatalogue()
+	basculer(cadreConstruire)
+end
+
+-- le serveur ouvre le menu quand on declenche le prompt E d'un terrain vide
+RemoteEffet.OnClientEvent:Connect(function(typeEffet, info)
+	if typeEffet == "menuConstruire" then
+		ouvrirMenuConstruire(tonumber(info))
+	end
+end)
+
+-- ============================================================ v6 : nouveaux quartiers de l'est sur la mini-carte
+table.insert(POS_PARCELLES, Vector3.new(185, 0, -60))
+table.insert(POS_PARCELLES, Vector3.new(215, 0, -60))
+table.insert(POS_PARCELLES, Vector3.new(245, 0, -60))
+table.insert(POS_PARCELLES, Vector3.new(185, 0, 0))
+table.insert(POS_PARCELLES, Vector3.new(215, 0, 0))
+table.insert(POS_PARCELLES, Vector3.new(245, 0, 0))
+table.insert(POS_PARCELLES, Vector3.new(185, 0, 60))
+table.insert(POS_PARCELLES, Vector3.new(215, 0, 60))
+table.insert(POS_PARCELLES, Vector3.new(245, 0, 60))
+for _, pos in ipairs({
+	Vector3.new(185, 0, -60), Vector3.new(215, 0, -60), Vector3.new(245, 0, -60),
+	Vector3.new(185, 0, 0), Vector3.new(215, 0, 0), Vector3.new(245, 0, 0),
+	Vector3.new(185, 0, 60), Vector3.new(215, 0, 60), Vector3.new(245, 0, 60),
+}) do
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+-- fin v6
