@@ -1,4 +1,4 @@
-# Tycoon Investisseur v4 🌆
+# Tycoon Investisseur v5 🏗️
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,19 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v5 — Formes, tutoriel et quartiers 🏗️
+
+- **Vraies formes de bâtiments** : chaque type a maintenant sa propre architecture — maison avec toit à deux pentes, immeubles avec balcons, magasins avec vitrine + auvent + enseigne néon, restaurant avec terrasse et parasols, hôtel avec marquise et drapeaux, tours avec étage en retrait et flèche, mégapole à tours jumelles, usine avec cheminée, historique à dôme et colonnes, hôpital avec croix néon, école avec préau, caserne avec porte de garage, bâtiments de luxe à colonnes dorées.
+- **Tutoriel de départ** : bandeau d'objectif en haut de l'écran — ① acheter ta première Maison (E) → ② collecter le loyer (E) → ③ améliorer (T) → **bonus de 5 000 $** + 50 XP. Sauvegardé, message de bienvenue à l'arrivée.
+- **4 quartiers par prix** (panneaux dorés à l'ouest) :
+  | Quartier | Ligne | Bâtiments | Prix |
+  |----------|-------|-----------|------|
+  | Populaire | nord | Maison, Immeuble, Magasin | 1k–15k $ |
+  | Des Affaires | centre-nord | Magasin, Restaurant, Hôtel | 15k–150k $ |
+  | Premium | centre-sud | Hôtel, Tour de bureaux, Gratte-ciel | 150k–1M $ |
+  | Des Gratte-ciel | sud | Gratte-ciel, Mégapole | 1M–2M $ |
+- **2 000 $ au départ** (au lieu de 500) : de quoi acheter ta première Maison directement.
 
 ## Nouveautés v4 — Ville vivante 🚗 (51–60)
 

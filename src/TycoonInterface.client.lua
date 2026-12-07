@@ -1891,3 +1891,50 @@ end)
 
 -- applique la langue de depart
 appliquerLangue()
+
+-- ============================================================ v5 : bandeau du tutoriel de depart
+local OBJECTIFS_TUTORIEL = {
+	[0] = "TUTORIEL (1/3) : va sur un socle GRIS du Quartier Populaire (nord) et appuie sur E pour acheter ta premiere Maison (1 000 $).",
+	[1] = "TUTORIEL (2/3) : attends que le loyer s'accumule puis appuie sur E devant ton batiment pour le COLLECTER.",
+	[2] = "TUTORIEL (3/3) : appuie sur T devant ton batiment pour l'AMELIORER (+50 % de loyer).",
+}
+
+local bandeauTutoriel = Instance.new("Frame")
+bandeauTutoriel.Size = UDim2.new(0, 560, 0, 34)
+bandeauTutoriel.Position = UDim2.new(0.5, -280, 0, 48)
+bandeauTutoriel.BackgroundColor3 = Color3.fromRGB(35, 48, 70)
+bandeauTutoriel.BackgroundTransparency = 0.1
+bandeauTutoriel.BorderSizePixel = 0
+bandeauTutoriel.Visible = false
+bandeauTutoriel.Parent = gui
+arrondir(bandeauTutoriel, 10)
+
+local texteTutoriel = Instance.new("TextLabel")
+texteTutoriel.Size = UDim2.new(1, -20, 1, 0)
+texteTutoriel.Position = UDim2.new(0, 10, 0, 0)
+texteTutoriel.BackgroundTransparency = 1
+texteTutoriel.TextColor3 = Color3.fromRGB(255, 230, 150)
+texteTutoriel.TextSize = 14
+texteTutoriel.Font = Enum.Font.GothamBold
+texteTutoriel.TextWrapped = true
+texteTutoriel.Text = ""
+texteTutoriel.Parent = bandeauTutoriel
+
+task.spawn(function()
+	while true do
+		local ok, resultat = pcall(function()
+			return RemoteProgression:InvokeServer("info")
+		end)
+		if ok and resultat and resultat.ok then
+			local tut = resultat.tutoriel or {}
+			if tut.fait then
+				bandeauTutoriel.Visible = false
+				break
+			else
+				bandeauTutoriel.Visible = true
+				texteTutoriel.Text = OBJECTIFS_TUTORIEL[tut.etape or 0] or ""
+			end
+		end
+		task.wait(4)
+	end
+end)

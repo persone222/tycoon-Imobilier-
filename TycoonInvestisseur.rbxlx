@@ -150,7 +150,7 @@ local TAUX_REVENTE = 0.6
 local MAX_MINUTES_LOYER = 10
 local TAUX_HORS_LIGNE = 0.5
 local MAX_HORS_LIGNE = 7200
-local ARGENT_DEPART = 500
+local ARGENT_DEPART = 2000 -- v5 : assez pour acheter un batiment de depart (Maison 1 000 $)
 local BONUS_REINCARNATION = 0.25
 local PRIX_REINCARNATION_BASE = 1000000
 local DUREE_JOUR = 360 -- secondes reelles pour une journee de jeu
@@ -586,6 +586,136 @@ local function jouerConstruction(donnees, phases)
 	end
 end
 
+-- ============================================================ v5 : vraie forme des batiments
+local function decorerBatiment(donnees, modele, t, pos, hauteur, largeur, profondeur)
+	local typeI = donnees.typeIndex
+	if not typeI then
+		return
+	end
+	local function partie(nom, taille, cframe, couleur, materiau)
+		local p = Instance.new("Part")
+		p.Name = nom
+		p.Anchored = true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Size = taille
+		p.CFrame = cframe
+		p.Color = couleur
+		p.Material = materiau or Enum.Material.SmoothPlastic
+		p.Parent = modele
+		return p
+	end
+	local function wedge(nom, taille, cframe, couleur, materiau)
+		local p = Instance.new("WedgePart")
+		p.Name = nom
+		p.Anchored = true
+		p.Size = taille
+		p.CFrame = cframe
+		p.Color = couleur
+		p.Material = materiau or Enum.Material.Slate
+		p.Parent = modele
+		return p
+	end
+	local base = pos + Vector3.new(0, 1, 0) -- dessus du socle
+	local facade = base + Vector3.new(0, 0, profondeur / 2) -- cote avant
+	local fenetre = Color3.fromRGB(255, 230, 150)
+
+	if typeI == 1 then
+		-- Maison : toit a deux pentes, porte et fenetres
+		local demi = (largeur + 2) / 2
+		wedge("PenteGauche", Vector3.new(demi, math.max(2, hauteur * 0.3), profondeur + 2),
+			CFrame.new(base + Vector3.new(-demi / 2, hauteur + math.max(1, hauteur * 0.15), 0)), Color3.fromRGB(150, 60, 50))
+		wedge("PenteDroite", Vector3.new(demi, math.max(2, hauteur * 0.3), profondeur + 2),
+			CFrame.new(base + Vector3.new(demi / 2, hauteur + math.max(1, hauteur * 0.15), 0)) * CFrame.Angles(0, math.rad(180), 0), Color3.fromRGB(150, 60, 50))
+		partie("Porte", Vector3.new(2, 3.5, 0.4), CFrame.new(facade + Vector3.new(0, 1.75, 0.15)), Color3.fromRGB(90, 60, 40), Enum.Material.Wood)
+		partie("FenetreG", Vector3.new(2, 2, 0.3), CFrame.new(facade + Vector3.new(-largeur / 3, 3.5, 0.1)), fenetre, Enum.Material.Glass)
+		partie("FenetreD", Vector3.new(2, 2, 0.3), CFrame.new(facade + Vector3.new(largeur / 3, 3.5, 0.1)), fenetre, Enum.Material.Glass)
+	elseif typeI == 2 then
+		-- Immeuble : balcons + porte
+		partie("Porte", Vector3.new(2.4, 3.6, 0.4), CFrame.new(facade + Vector3.new(0, 1.8, 0.15)), Color3.fromRGB(70, 70, 80), Enum.Material.Metal)
+		for etage = 1, 2 do
+			partie("Balcon" .. etage, Vector3.new(largeur * 0.6, 0.3, 2.4), CFrame.new(facade + Vector3.new(0, hauteur * 0.3 * etage, 1.2)), Color3.fromRGB(120, 120, 130), Enum.Material.Metal)
+			partie("GardeCorps" .. etage, Vector3.new(largeur * 0.6, 0.9, 0.2), CFrame.new(facade + Vector3.new(0, hauteur * 0.3 * etage + 0.6, 2.3)), fenetre, Enum.Material.Glass)
+		end
+	elseif typeI == 3 then
+		-- Magasin : vitrine, auvent et enseigne neon
+		partie("Vitrine", Vector3.new(largeur * 0.7, 3.5, 0.3), CFrame.new(facade + Vector3.new(0, 2.2, 0.1)), fenetre, Enum.Material.Glass)
+		partie("Auvent", Vector3.new(largeur * 0.8, 0.3, 3), CFrame.new(facade + Vector3.new(0, 4.6, 1.5)), Color3.fromRGB(220, 70, 90))
+		partie("Enseigne", Vector3.new(largeur * 0.7, 1, 0.3), CFrame.new(facade + Vector3.new(0, 5.6, 0.1)), Color3.fromRGB(120, 255, 180), Enum.Material.Neon)
+	elseif typeI == 4 then
+		-- Restaurant : terrasse avec tables et parasols, enseigne rouge
+		partie("Enseigne", Vector3.new(largeur * 0.6, 1, 0.3), CFrame.new(facade + Vector3.new(0, 5, 0.1)), Color3.fromRGB(255, 90, 90), Enum.Material.Neon)
+		for i = -1, 1, 2 do
+			partie("PiedParasol", Vector3.new(0.3, 4, 0.3), CFrame.new(base + Vector3.new(i * 6, 2, profondeur / 2 + 4)), Color3.fromRGB(120, 120, 120), Enum.Material.Metal)
+			partie("Parasol", Vector3.new(4, 0.6, 4), CFrame.new(base + Vector3.new(i * 6, 4.2, profondeur / 2 + 4)), Color3.fromRGB(240, 120, 120))
+			partie("Table", Vector3.new(2.2, 1, 2.2), CFrame.new(base + Vector3.new(i * 6, 0.5, profondeur / 2 + 4)), Color3.fromRGB(200, 170, 130), Enum.Material.Wood)
+		end
+	elseif typeI == 5 then
+		-- Hotel : marquise a l'entree + deux drapeaux
+		partie("Marquise", Vector3.new(largeur * 0.5, 0.4, 4), CFrame.new(facade + Vector3.new(0, 4.2, 2)), Color3.fromRGB(140, 60, 200), Enum.Material.Fabric)
+		partie("Porte", Vector3.new(3, 4, 0.4), CFrame.new(facade + Vector3.new(0, 2, 0.15)), Color3.fromRGB(80, 50, 110), Enum.Material.Wood)
+		for i = -1, 1, 2 do
+			partie("MastDrapeau", Vector3.new(0.25, 8, 0.25), CFrame.new(base + Vector3.new(i * (largeur / 2 - 1), hauteur + 4, -profondeur / 2 + 1)), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
+			partie("Drapeau", Vector3.new(0.2, 1.6, 2.6), CFrame.new(base + Vector3.new(i * (largeur / 2 - 1), hauteur + 7, -profondeur / 2 + 2.4)), Color3.fromRGB(150, 110, 200))
+		end
+	elseif typeI == 6 or typeI == 7 then
+		-- Tour de bureaux / gratte-ciel : etage en retrait + bandes neon + fleche
+		partie("Retrait", Vector3.new(largeur * 0.6, hauteur * 0.18, profondeur * 0.6), CFrame.new(base + Vector3.new(0, hauteur + hauteur * 0.09, 0)), t.couleur)
+		for i = -1, 1, 2 do
+			partie("BandeNeon" .. i, Vector3.new(0.4, hauteur * 0.85, 0.4), CFrame.new(base + Vector3.new(i * largeur * 0.28, hauteur / 2, profondeur / 2 + 0.2)), fenetre, Enum.Material.Neon)
+		end
+		partie("Fleche", Vector3.new(0.4, hauteur * 0.35, 0.4), CFrame.new(base + Vector3.new(0, hauteur + hauteur * 0.18 + hauteur * 0.175, 0)), Color3.fromRGB(230, 230, 240), Enum.Material.Metal)
+	elseif typeI == 8 then
+		-- Megapole : deux tours jumelles + passerelle
+		for i = -1, 1, 2 do
+			partie("TourJumelle" .. i, Vector3.new(largeur * 0.35, hauteur * 0.75, profondeur), CFrame.new(base + Vector3.new(i * largeur * 0.35, hauteur * 0.375, 0)), t.couleur)
+			partie("Sommet" .. i, Vector3.new(0.3, hauteur * 0.3, 0.3), CFrame.new(base + Vector3.new(i * largeur * 0.35, hauteur * 0.75 + hauteur * 0.15, 0)), Color3.fromRGB(255, 240, 180), Enum.Material.Neon)
+		end
+		partie("Passerelle", Vector3.new(largeur * 0.35, 0.6, 2), CFrame.new(base + Vector3.new(0, hauteur * 0.6, 0)), fenetre, Enum.Material.Glass)
+	elseif typeI == 9 then
+		-- Usine : cheminee et reservoir
+		partie("Cheminee", Vector3.new(2.2, hauteur * 1.1, 2.2), CFrame.new(base + Vector3.new(-largeur / 3, hauteur + hauteur * 0.3, -profondeur / 3)), Color3.fromRGB(140, 60, 50), Enum.Material.Brick)
+		partie("Reservoir", Vector3.new(6, 6, 6), CFrame.new(base + Vector3.new(largeur / 3, 3, -profondeur / 3)), Color3.fromRGB(170, 175, 185))
+		partie("Fumee", Vector3.new(1.2, 1.2, 1.2), CFrame.new(base + Vector3.new(-largeur / 3, hauteur + hauteur * 0.3 + 6, -profondeur / 3)), Color3.fromRGB(200, 200, 205), Enum.Material.Neon)
+	elseif typeI == 10 then
+		-- Batiment historique : dome et colonnes
+		partie("Dome", Vector3.new(largeur * 0.6, largeur * 0.6, largeur * 0.6), CFrame.new(base + Vector3.new(0, hauteur + largeur * 0.25, 0)), Color3.fromRGB(120, 170, 200))
+		for i = -1.5, 1.5 do
+			partie("Colonne" .. i, Vector3.new(1.2, hauteur * 0.7, 1.2), CFrame.new(base + Vector3.new(i * largeur / 4, hauteur * 0.35, profondeur / 2 + 0.8)), Color3.fromRGB(230, 225, 210), Enum.Material.Marble)
+		end
+	elseif typeI == 11 then
+		-- Hopital : croix rouge neon sur la facade
+		partie("CroixH", Vector3.new(4, 1.2, 0.4), CFrame.new(facade + Vector3.new(0, hauteur - 2, 0.15)), Color3.fromRGB(255, 60, 60), Enum.Material.Neon)
+		partie("CroixV", Vector3.new(1.2, 4, 0.4), CFrame.new(facade + Vector3.new(0, hauteur - 2, 0.15)), Color3.fromRGB(255, 60, 60), Enum.Material.Neon)
+		partie("Entree", Vector3.new(4, 3.5, 1), CFrame.new(facade + Vector3.new(0, 1.75, 0.5)), Color3.fromRGB(200, 220, 235), Enum.Material.Glass)
+	elseif typeI == 12 then
+		-- Ecole : preau et drapeau
+		partie("Preau", Vector3.new(largeur * 0.5, 0.4, 5), CFrame.new(facade + Vector3.new(0, 4, 2.5)), Color3.fromRGB(190, 150, 80))
+		partie("PoteauPreau", Vector3.new(0.3, 4, 0.3), CFrame.new(facade + Vector3.new(largeur * 0.2, 2, 4.5)), Color3.fromRGB(120, 120, 125), Enum.Material.Metal)
+		partie("PoteauPreau2", Vector3.new(0.3, 4, 0.3), CFrame.new(facade + Vector3.new(-largeur * 0.2, 2, 4.5)), Color3.fromRGB(120, 120, 125), Enum.Material.Metal)
+		partie("MastEcole", Vector3.new(0.25, 9, 0.25), CFrame.new(base + Vector3.new(largeur / 2 - 1, 4.5, -profondeur / 2 + 1)), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
+		partie("DrapeauEcole", Vector3.new(0.2, 1.4, 2.4), CFrame.new(base + Vector3.new(largeur / 2 - 1, 8, -profondeur / 2 + 2.2)), Color3.fromRGB(220, 175, 95))
+	elseif typeI == 13 then
+		-- Caserne : porte de garage + echelle laterale
+		partie("PorteGarage", Vector3.new(largeur * 0.5, 4.5, 0.5), CFrame.new(facade + Vector3.new(0, 2.25, 0.2)), Color3.fromRGB(220, 90, 70), Enum.Material.Metal)
+		partie("RailEchelle", Vector3.new(0.3, hauteur, 0.3), CFrame.new(base + Vector3.new(largeur / 2 + 0.4, hauteur / 2, 0)), Color3.fromRGB(200, 80, 60), Enum.Material.Metal)
+		partie("RailEchelle2", Vector3.new(0.3, hauteur, 0.3), CFrame.new(base + Vector3.new(largeur / 2 + 1.4, hauteur / 2, 0)), Color3.fromRGB(200, 80, 60), Enum.Material.Metal)
+	elseif typeI == 18 then
+		-- Terrain vague : pierres et buisson
+		partie("Pierre1", Vector3.new(2.5, 1.5, 2), CFrame.new(base + Vector3.new(-6, 0.75, 5)) * CFrame.Angles(0, 0.4, 0), Color3.fromRGB(150, 145, 135), Enum.Material.Slate)
+		partie("Pierre2", Vector3.new(1.8, 1, 1.6), CFrame.new(base + Vector3.new(7, 0.5, -4)) * CFrame.Angles(0, 1.2, 0), Color3.fromRGB(150, 145, 135), Enum.Material.Slate)
+		partie("Buisson", Vector3.new(3, 1.6, 3), CFrame.new(base + Vector3.new(2, 0.8, 8)), Color3.fromRGB(110, 150, 80), Enum.Material.Grass)
+	elseif typeI >= 14 then
+		-- Batiments de luxe : colonnes dorees + boule doree au sommet
+		for dx = -1, 1, 2 do
+			for dz = -1, 1, 2 do
+				partie("ColonneDoree", Vector3.new(1.4, math.min(hauteur, 8), 1.4), CFrame.new(base + Vector3.new(dx * (largeur / 2 - 1), math.min(hauteur, 8) / 2, dz * (profondeur / 2 - 1))), Color3.fromRGB(255, 215, 90), Enum.Material.Metal)
+			end
+		end
+		partie("BouleDoree", Vector3.new(3, 3, 3), CFrame.new(base + Vector3.new(0, hauteur + 2, 0)), Color3.fromRGB(255, 215, 90), Enum.Material.Neon)
+	end
+end
+
 local function creerBatiment(donnees)
 	if donnees.batiment then
 		donnees.batiment:Destroy()
@@ -627,6 +757,9 @@ local function creerBatiment(donnees)
 	toit.Color = Color3.fromRGB(55, 55, 60)
 	toit.Material = Enum.Material.Slate
 	toit.Parent = modele
+
+	-- v5 : vraie forme de batiment (porte, fenetres, toit, details selon le type)
+	decorerBatiment(donnees, modele, t, donnees.position, hauteur, largeur, profondeur)
 
 	if donnees.typeIndex and donnees.typeIndex >= 6 then
 		local antenne = Instance.new("Part")
@@ -1125,6 +1258,29 @@ local function appliquerEtats(donnees)
 	end
 end
 
+-- ============================================================ v5 : tutoriel de depart
+local TUTORIEL_OBJECTIFS = {
+	[1] = "Etape 2 : attends que le loyer s'accumule puis appuie sur E devant ton batiment pour le COLLECTER.",
+	[2] = "Etape 3 : appuie sur T devant ton batiment pour l'AMELIORER (+50 % de loyer par niveau).",
+}
+local function avancerTutoriel(joueur, d)
+	d.tutoriel = d.tutoriel or {etape = 0, fait = false}
+	d.tutoriel.etape = (d.tutoriel.etape or 0) + 1
+	if d.tutoriel.etape >= 3 then
+		d.tutoriel.fait = true
+		definirArgent(joueur, d.argent + 5000)
+		notifier(joueur, "TUTORIEL TERMINE ! Voila 5 000 $ de bonus. Explore les 4 quartiers, la banque, les encheres, le casino et l'ile de luxe !", true)
+		if gagnerXP then
+			gagnerXP(joueur, 50)
+		end
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Tutoriel termine : +5 000 $")
+		end
+	else
+		notifier(joueur, "TUTORIEL : " .. (TUTORIEL_OBJECTIFS[d.tutoriel.etape] or ""), true)
+	end
+end
+
 -- ============================================================ Actions joueurs
 local function libererParcelle(donnees)
 	donnees.etat = "libre"
@@ -1222,6 +1378,10 @@ local function acheter(joueur, donnees)
 	if enregistrerJournal then
 		enregistrerJournal(joueur, "Achat : " .. t.nom .. " (" .. formatMontant(prix) .. " $)")
 	end
+	-- v5 : tutoriel - etape 1 reussie (premier achat)
+	if d.tutoriel and not d.tutoriel.fait and (d.tutoriel.etape or 0) == 0 then
+		avancerTutoriel(joueur, d)
+	end
 	-- v3 : XP, quete et trophees
 	if gagnerXP then
 		gagnerXP(joueur, 15)
@@ -1304,6 +1464,10 @@ local function collecter(joueur, donnees)
 	d.streak.dernier = maintenant
 	d.stats = d.stats or {}
 	d.stats.totalCollecte = (d.stats.totalCollecte or 0) + montant
+	-- v5 : tutoriel - etape 2 reussie (premiere collecte)
+	if d.tutoriel and not d.tutoriel.fait and (d.tutoriel.etape or 0) == 1 then
+		avancerTutoriel(joueur, d)
+	end
 	if gagnerXP then
 		gagnerXP(joueur, 5)
 	end
@@ -1389,6 +1553,10 @@ local function ameliorer(joueur, donnees)
 	appliquerEtats(donnees)
 	majPanneau(donnees)
 	notifier(joueur, t.nom .. " ameliore au niveau " .. donnees.niveau .. " ! Revenu : " .. formatMontant(revenuParcelle(donnees)) .. " $/min", true)
+	-- v5 : tutoriel - etape 3 reussie (premiere amelioration)
+	if d.tutoriel and not d.tutoriel.fait and (d.tutoriel.etape or 0) == 2 then
+		avancerTutoriel(joueur, d)
+	end
 	-- v3 : XP et trophees
 	if gagnerXP then
 		gagnerXP(joueur, 10)
@@ -1485,7 +1653,14 @@ for ligne = 1, 4 do
 		local typeIndex = config.type
 		local speciale = config.speciale
 		if not typeIndex and not speciale then
-			typeIndex = ((indexParcelle - 1) % 8) + 1
+			-- v5 : quartiers par niveaux de prix (pas cher -> tres cher)
+			local typesParQuartier = {
+				{1, 2, 3, 1, 2, 3}, -- ligne 1 : Quartier Populaire (pas cher)
+				{3, 4, 5, 3, 4, 5}, -- ligne 2 : Quartier des Affaires (moyen)
+				{5, 6, 7, 5, 6, 7}, -- ligne 3 : Quartier Premium (cher)
+				{7, 8, 7, 8, 7, 8}, -- ligne 4 : Quartier des Gratte-ciel (tres cher)
+			}
+			typeIndex = typesParQuartier[ligne][colonne]
 		end
 		local nomAffiche = speciale and SPECIALES[speciale].nom or TYPES_BATIMENTS[typeIndex].nom
 
@@ -1577,6 +1752,40 @@ for ligne = 1, 4 do
 		appliquerEtats(donnees)
 		majPanneau(donnees)
 	end
+end
+
+-- ============================================================ v5 : panneaux des quartiers
+local NOMS_QUARTIERS = {
+	"QUARTIER POPULAIRE\nPas cher : 1k - 15k $",
+	"QUARTIER DES AFFAIRES\nMoyen : 15k - 150k $",
+	"QUARTIER PREMIUM\nCher : 150k - 1M $",
+	"QUARTIER DES GRATTE-CIEL\nTres cher : 1M - 2M $",
+}
+for ligneQ, nomQ in ipairs(NOMS_QUARTIERS) do
+	local poteau = Instance.new("Part")
+	poteau.Anchored = true
+	poteau.Size = Vector3.new(1, 12, 1)
+	poteau.Color = Color3.fromRGB(60, 60, 65)
+	poteau.Material = Enum.Material.Metal
+	poteau.CFrame = CFrame.new(-130, 6, (ligneQ - 2.5) * 54)
+	poteau.Parent = ville
+	local panneauQ = Instance.new("BillboardGui")
+	panneauQ.Size = UDim2.new(0, 260, 0, 80)
+	panneauQ.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
+	panneauQ.MaxDistance = 250
+	panneauQ.AlwaysOnTop = false
+	panneauQ.Adornee = poteau
+	panneauQ.Parent = poteau
+	local etiquetteQ = Instance.new("TextLabel")
+	etiquetteQ.Size = UDim2.new(1, 0, 1, 0)
+	etiquetteQ.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	etiquetteQ.BackgroundTransparency = 0.15
+	etiquetteQ.TextColor3 = Color3.fromRGB(255, 215, 90)
+	etiquetteQ.TextSize = 15
+	etiquetteQ.Font = Enum.Font.GothamBold
+	etiquetteQ.TextWrapped = true
+	etiquetteQ.Text = nomQ
+	etiquetteQ.Parent = panneauQ
 end
 
 -- ============================================================ Boutiques du centre commercial
@@ -2109,7 +2318,9 @@ local function chargerJoueur(joueur)
 	end
 	local donnees = {argent = ARGENT_DEPART, depot = 0, dette = 0, assurance = false, codes = {}, reincarnations = 0, sauvegarde = nil,
 		-- v4 : statistiques, journal d'activite et historique de revente
-		stats = {}, journal = {}, historiqueVentes = {}, coffres = {}, parcour = {}}
+		stats = {}, journal = {}, historiqueVentes = {}, coffres = {}, parcour = {},
+		-- v5 : tutoriel de depart
+		tutoriel = {etape = 0, fait = false}}
 
 	if magasin then
 		local ok, resultat = pcall(function()
@@ -2127,6 +2338,7 @@ local function chargerJoueur(joueur)
 			donnees.historiqueVentes = resultat.historiqueVentes or {}
 			donnees.coffres = resultat.coffres or {}
 			donnees.parcour = resultat.parcour or {}
+			donnees.tutoriel = resultat.tutoriel or {etape = 0, fait = false}
 			donnees.sauvegarde = resultat
 		end
 	end
@@ -2146,6 +2358,15 @@ local function chargerJoueur(joueur)
 	end
 
 	definirArgent(joueur, donnees.argent)
+
+	-- v5 : message de tutoriel au depart
+	if donnees.tutoriel and not donnees.tutoriel.fait then
+		task.delay(5, function()
+			if obtenirDonnees(joueur) then
+				notifier(joueur, "BIENVENUE ! Va sur un socle GRIS du Quartier Populaire (cote nord) et appuie sur E pour acheter ta premiere Maison (1 000 $).", true)
+			end
+		end)
+	end
 
 	if donnees.sauvegarde and donnees.sauvegarde.horodatage then
 		local secondes = math.clamp(os.time() - donnees.sauvegarde.horodatage, 0, MAX_HORS_LIGNE)
@@ -2229,6 +2450,7 @@ local function sauvegarder(joueur)
 			historiqueVentes = d.historiqueVentes or {},
 			coffres = d.coffres or {},
 			parcour = d.parcour or {},
+			tutoriel = d.tutoriel or {etape = 0, fait = false},
 		})
 	end)
 	if magasinClassement then
@@ -3391,6 +3613,8 @@ RemoteProgression.OnServerInvoke = function(joueur, action, argument)
 			stats = d.stats or {},
 			journal = d.journal or {},
 			historiqueVentes = d.historiqueVentes or {},
+			-- v5 : tutoriel
+			tutoriel = d.tutoriel or {},
 			boostRestant = d.boostFin and math.max(0, math.floor(d.boostFin - os.clock())) or 0,
 			styleVoiture = d.styleVoiture,
 			helico = d.helico or false,
@@ -6580,6 +6804,53 @@ end)
 
 -- applique la langue de depart
 appliquerLangue()
+
+-- ============================================================ v5 : bandeau du tutoriel de depart
+local OBJECTIFS_TUTORIEL = {
+	[0] = "TUTORIEL (1/3) : va sur un socle GRIS du Quartier Populaire (nord) et appuie sur E pour acheter ta premiere Maison (1 000 $).",
+	[1] = "TUTORIEL (2/3) : attends que le loyer s'accumule puis appuie sur E devant ton batiment pour le COLLECTER.",
+	[2] = "TUTORIEL (3/3) : appuie sur T devant ton batiment pour l'AMELIORER (+50 % de loyer).",
+}
+
+local bandeauTutoriel = Instance.new("Frame")
+bandeauTutoriel.Size = UDim2.new(0, 560, 0, 34)
+bandeauTutoriel.Position = UDim2.new(0.5, -280, 0, 48)
+bandeauTutoriel.BackgroundColor3 = Color3.fromRGB(35, 48, 70)
+bandeauTutoriel.BackgroundTransparency = 0.1
+bandeauTutoriel.BorderSizePixel = 0
+bandeauTutoriel.Visible = false
+bandeauTutoriel.Parent = gui
+arrondir(bandeauTutoriel, 10)
+
+local texteTutoriel = Instance.new("TextLabel")
+texteTutoriel.Size = UDim2.new(1, -20, 1, 0)
+texteTutoriel.Position = UDim2.new(0, 10, 0, 0)
+texteTutoriel.BackgroundTransparency = 1
+texteTutoriel.TextColor3 = Color3.fromRGB(255, 230, 150)
+texteTutoriel.TextSize = 14
+texteTutoriel.Font = Enum.Font.GothamBold
+texteTutoriel.TextWrapped = true
+texteTutoriel.Text = ""
+texteTutoriel.Parent = bandeauTutoriel
+
+task.spawn(function()
+	while true do
+		local ok, resultat = pcall(function()
+			return RemoteProgression:InvokeServer("info")
+		end)
+		if ok and resultat and resultat.ok then
+			local tut = resultat.tutoriel or {}
+			if tut.fait then
+				bandeauTutoriel.Visible = false
+				break
+			else
+				bandeauTutoriel.Visible = true
+				texteTutoriel.Text = OBJECTIFS_TUTORIEL[tut.etape or 0] or ""
+			end
+		end
+		task.wait(4)
+	end
+end)
 ]]></ProtectedString>
       </Properties>
     </Item>
