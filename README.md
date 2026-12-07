@@ -1,4 +1,4 @@
-# Tycoon Investisseur v6 🏗️
+# Tycoon Investisseur v7 🎡
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,21 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v7 — Contrats, quartier des Loisirs et Grande Roue 🎡
+
+- **Contrats immobiliers (missions)** : nouveau bouton **Contrats** en bas à gauche. 6 contrats à enchaîner (collecter des loyers, construire sur des terrains vides, améliorer au niveau 3 puis 5, atteindre 1M $) avec récompenses en argent + XP, sauvegardés. Récompense totale : **220 000 $ + 520 XP**.
+- **4 nouveaux bâtiments de loisirs** :
+
+  | # | Bâtiment | Prix | Loyer/min | Décor |
+  |---|----------|------|-----------|-------|
+  | 26 | Camping | 15k $ | 600 $ | Tentes, feu de camp, lampion |
+  | 27 | Zoo | 1,8M $ | 8 000 $ | Enclos, girafe, bassin |
+  | 28 | Aquaparc | 2,5M $ | 10 000 $ | Piscine, toboggans, seau géant |
+  | 29 | Centre spatial | 5M $ | 15 000 $ | Fusée, tour de lancement, rampe |
+
+- **Quartier des Loisirs au nord** (nouveau plateau relié par une route, indices 47–52) : Camping, Zoo, Aquaparc, Centre spatial + **2 terrains à bâtir**. Visible sur la mini-carte (M).
+- **Grande Roue communautaire** 🎡 : un projet urbain à financer ensemble — fais des dons de 10 000 $ à la boîte rouge près de la roue (E). Quand les **500 000 $** sont réunis : la roue tourne, feux d'artifice, et **tous les loyers de la ville gagnent +10 % pour tout le monde, pour toujours**. Le projet est sauvegardé pour tous les serveurs.
 
 ## Nouveautés v6 — Bâtiments, quartiers et terrains à construire 🏗️
 

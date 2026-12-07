@@ -1491,7 +1491,7 @@ arrondir(fondCarte, 8)
 
 -- bornes du monde : x dans [-260, 330], z dans [-160, 310]
 local carteMinX, carteMaxX = -260, 330
-local carteMinZ, carteMaxZ = -160, 310
+local carteMinZ, carteMaxZ = -260, 310
 local function versCarte(x, z)
 	local u = (x - carteMinX) / (carteMaxX - carteMinX)
 	local v = (z - carteMinZ) / (carteMaxZ - carteMinZ)
@@ -2059,3 +2059,132 @@ for _, pos in ipairs({
 	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
 end
 -- fin v6
+
+-- ============================================================ v7 : contrats immobiliers
+local boutonContrats = creerBouton("Contrats", UDim2.new(0, 12, 1, -408), Color3.fromRGB(160, 110, 60))
+local cadreContrats, titreContrats = creerCadre(420, 360)
+titreContrats.Text = "CONTRATS IMMOBILIERS"
+table.insert(cadres, cadreContrats)
+
+local texteContrat = Instance.new("TextLabel")
+texteContrat.Size = UDim2.new(1, -36, 0, 110)
+texteContrat.Position = UDim2.new(0, 18, 0, 44)
+texteContrat.BackgroundTransparency = 1
+texteContrat.TextColor3 = Color3.fromRGB(220, 225, 235)
+texteContrat.TextSize = 14
+texteContrat.Font = Enum.Font.Gotham
+texteContrat.TextWrapped = true
+texteContrat.TextYAlignment = Enum.TextYAlignment.Top
+texteContrat.Text = "Chargement..."
+texteContrat.Parent = cadreContrats
+
+local texteProgression = Instance.new("TextLabel")
+texteProgression.Size = UDim2.new(1, -36, 0, 30)
+texteProgression.Position = UDim2.new(0, 18, 0, 160)
+texteProgression.BackgroundTransparency = 1
+texteProgression.TextColor3 = Color3.fromRGB(255, 215, 90)
+texteProgression.TextSize = 16
+texteProgression.Font = Enum.Font.GothamBold
+texteProgression.Text = ""
+texteProgression.Parent = cadreContrats
+
+local texteRecompense = Instance.new("TextLabel")
+texteRecompense.Size = UDim2.new(1, -36, 0, 26)
+texteRecompense.Position = UDim2.new(0, 18, 0, 192)
+texteRecompense.BackgroundTransparency = 1
+texteRecompense.TextColor3 = Color3.fromRGB(140, 235, 150)
+texteRecompense.TextSize = 14
+texteRecompense.Font = Enum.Font.Gotham
+texteRecompense.Text = ""
+texteRecompense.Parent = cadreContrats
+
+local boutonActionContrat = Instance.new("TextButton")
+boutonActionContrat.Size = UDim2.new(0, 220, 0, 42)
+boutonActionContrat.Position = UDim2.new(0.5, -110, 0, 250)
+boutonActionContrat.BackgroundColor3 = Color3.fromRGB(60, 170, 90)
+boutonActionContrat.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonActionContrat.TextSize = 15
+boutonActionContrat.Font = Enum.Font.GothamBold
+boutonActionContrat.Text = "Accepter"
+boutonActionContrat.Parent = cadreContrats
+arrondir(boutonActionContrat, 10)
+
+local etatContrat = {numero = 0, fini = false, reclame = false}
+
+local fonctionRafraichirContrats
+fonctionRafraichirContrats = function()
+	local ok, resultat = pcall(function()
+		return RemoteProgression:InvokeServer("contrat")
+	end)
+	if not ok or not resultat or not resultat.ok then
+		return
+	end
+	etatContrat.numero = resultat.numero or 0
+	etatContrat.fini = resultat.fini or false
+	etatContrat.reclame = resultat.reclame or false
+	if resultat.termine then
+		titreContrats.Text = "CONTRATS — TOUS TERMINES !"
+		texteContrat.Text = "Bravo ! Tu as termine tous les contrats immobiliers de la ville. La Grande Roue et les quartiers t'attendent !"
+		texteProgression.Text = ""
+		texteRecompense.Text = ""
+		boutonActionContrat.Visible = false
+		return
+	end
+	titreContrats.Text = "CONTRATS " .. (resultat.numero or 0) .. "/" .. (resultat.total or 6)
+	texteContrat.Text = resultat.texte or ""
+	texteRecompense.Text = "Recompense : " .. formatMontant(resultat.recompense or 0) .. " $ + " .. (resultat.xp or 0) .. " XP"
+	if resultat.fini and not resultat.reclame then
+		texteProgression.Text = "CONTRAT TERMINE !"
+		boutonActionContrat.Text = "Reclamer la recompense"
+		boutonActionContrat.Visible = true
+	elseif (resultat.numero or 0) > 0 then
+		local unite = resultat.type == "richesse" and " $" or ""
+		texteProgression.Text = "Progression : " .. tostring(resultat.progression or 0) .. " / " .. tostring(resultat.objectif or 0) .. unite
+		boutonActionContrat.Text = "Contrat en cours..."
+		boutonActionContrat.Visible = false
+	else
+		texteProgression.Text = "Aucun contrat actif."
+		boutonActionContrat.Text = "Accepter ce contrat"
+		boutonActionContrat.Visible = true
+	end
+end
+
+boutonActionContrat.MouseButton1Click:Connect(function()
+	local action = "accepter"
+	if etatContrat.fini and not etatContrat.reclame then
+		action = "reclamer"
+	end
+	pcall(function()
+		return RemoteProgression:InvokeServer("contrat", action)
+	end)
+	fonctionRafraichirContrats()
+end)
+
+boutonContrats.MouseButton1Click:Connect(function()
+	basculer(cadreContrats)
+	fonctionRafraichirContrats()
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(6)
+		if cadreContrats.Visible then
+			fonctionRafraichirContrats()
+		end
+	end
+end)
+
+-- ============================================================ v7 : quartier des loisirs sur la mini-carte
+table.insert(POS_PARCELLES, Vector3.new(-105, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(-63, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(-21, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(21, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(63, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(105, 0, -200))
+for _, pos in ipairs({
+	Vector3.new(-105, 0, -200), Vector3.new(-63, 0, -200), Vector3.new(-21, 0, -200),
+	Vector3.new(21, 0, -200), Vector3.new(63, 0, -200), Vector3.new(105, 0, -200),
+}) do
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+-- fin v7

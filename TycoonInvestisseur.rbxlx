@@ -198,6 +198,11 @@ local TYPES_BATIMENTS = {
 	{nom = "Supermarche", prix = 350000, revenu = 2400, couleur = Color3.fromRGB(90, 170, 90), largeur = 20, profondeur = 16, hauteur = 12},
 	{nom = "Cinema", prix = 800000, revenu = 4500, couleur = Color3.fromRGB(75, 75, 95), largeur = 20, profondeur = 18, hauteur = 16},
 	{nom = "Musee", prix = 1500000, revenu = 7000, couleur = Color3.fromRGB(225, 210, 180), largeur = 18, profondeur = 16, hauteur = 14},
+	-- v7 : batiments de loisirs (indices 26 a 29)
+	{nom = "Camping", prix = 15000, revenu = 600, couleur = Color3.fromRGB(120, 180, 110), largeur = 16, profondeur = 16, hauteur = 5},
+	{nom = "Zoo", prix = 1800000, revenu = 8000, couleur = Color3.fromRGB(160, 200, 120), largeur = 20, profondeur = 18, hauteur = 8},
+	{nom = "Aquaparc", prix = 2500000, revenu = 10000, couleur = Color3.fromRGB(90, 190, 230), largeur = 20, profondeur = 18, hauteur = 12},
+	{nom = "Centre spatial", prix = 5000000, revenu = 15000, couleur = Color3.fromRGB(230, 230, 240), largeur = 20, profondeur = 20, hauteur = 18},
 }
 
 local SPECIALES = {
@@ -254,6 +259,8 @@ local lancerUrgence
 -- Declarations anticipees v6 (assignees en fin de script)
 local creerTerrainVide
 local ouvrirMenuConstruire
+-- Declaration anticipee v7 (assignee en fin de script)
+local avancerContrat
 local PETS, MONTURES, TENUES, STYLES_VOITURE, TROPHEES, TITRES, PALIERS_RICHESSE
 
 local etatMonde = {
@@ -431,6 +438,10 @@ local function multiplicateurRevenu(donnees)
 			end
 		end
 		mult = mult * (1 + math.min(1.5, investiDesert / 400000))
+	end
+	-- v7 : grande roue financee par la communaute, bonus global de loyer
+	if etatMonde.grandeRoue and etatMonde.grandeRoue.terminee then
+		mult = mult * 1.10
 	end
 	return mult
 end
@@ -777,6 +788,42 @@ local function decorerBatiment(donnees, modele, t, pos, hauteur, largeur, profon
 		for dx = -1, 1, 2 do
 			partie("BanniereMusee" .. dx, Vector3.new(1.6, 5, 0.3), CFrame.new(facade + Vector3.new(dx * largeur * 0.3, hauteur * 0.55, 0.15)), Color3.fromRGB(170, 60, 140), Enum.Material.Fabric)
 		end
+	elseif typeI == 26 then
+		-- v7 Camping : deux tentes et feu de camp
+		for dx = -1, 1, 2 do
+			wedge("Tente" .. dx, Vector3.new(5, 3.2, 5),
+				CFrame.new(base + Vector3.new(dx * 5, 1.6, profondeur / 2 + 3)) * CFrame.Angles(0, dx * 0.5, 0), Color3.fromRGB(230, 120, 100), Enum.Material.Fabric)
+		end
+		partie("FeuDeCamp", Vector3.new(1.6, 0.8, 1.6), CFrame.new(base + Vector3.new(0, 0.4, profondeur / 2 + 3)), Color3.fromRGB(255, 140, 50), Enum.Material.Neon)
+		partie("Buche", Vector3.new(2.4, 0.5, 0.5), CFrame.new(base + Vector3.new(0, 0.25, profondeur / 2 + 4.5)), Color3.fromRGB(110, 75, 45), Enum.Material.Wood)
+		partie("MatsCamping", Vector3.new(0.3, 4, 0.3), CFrame.new(base + Vector3.new(-largeur / 3, 2, -profondeur / 3)), Color3.fromRGB(150, 150, 160), Enum.Material.Metal)
+		partie("Lampion", Vector3.new(0.9, 0.9, 0.9), CFrame.new(base + Vector3.new(-largeur / 3, 4.2, -profondeur / 3)), Color3.fromRGB(255, 220, 120), Enum.Material.Neon)
+	elseif typeI == 27 then
+		-- v7 Zoo : enclos, girafe et palmier
+		for dx = -1, 1, 2 do
+			partie("BarriereZoo" .. dx, Vector3.new(0.4, 2, profondeur * 0.8), CFrame.new(base + Vector3.new(dx * largeur * 0.4, 1, 0)), Color3.fromRGB(150, 110, 70), Enum.Material.Wood)
+		end
+		partie("CorpsGirafe", Vector3.new(4, 2.6, 6), CFrame.new(base + Vector3.new(-3, 3.3, 2)), Color3.fromRGB(220, 170, 90))
+		partie("CouGirafe", Vector3.new(1.2, 5, 1.2), CFrame.new(base + Vector3.new(-4.5, 6.5, 2)), Color3.fromRGB(220, 170, 90))
+		partie("TeteGirafe", Vector3.new(1.8, 1.4, 2.4), CFrame.new(base + Vector3.new(-4.5, 9.4, 2.6)), Color3.fromRGB(220, 170, 90))
+		partie("BassinZoo", Vector3.new(6, 0.8, 4), CFrame.new(base + Vector3.new(5, 0.4, -2)), Color3.fromRGB(90, 180, 230), Enum.Material.Glass)
+		partie("PanonceauZoo", Vector3.new(3, 1.2, 0.3), CFrame.new(facade + Vector3.new(0, hauteur - 1.5, 0.15)), Color3.fromRGB(120, 200, 120), Enum.Material.Neon)
+	elseif typeI == 28 then
+		-- v7 Aquaparc : piscine, deux toboggans et seau geant
+		partie("PiscineAqua", Vector3.new(largeur * 0.7, 1, profondeur * 0.5), CFrame.new(base + Vector3.new(0, 0.5, profondeur / 2 + 4)), Color3.fromRGB(80, 190, 240), Enum.Material.Glass)
+		for dx = -1, 1, 2 do
+			wedge("Toboggan" .. dx, Vector3.new(3, 7, 8),
+				CFrame.new(base + Vector3.new(dx * 6, 5.5, -2)) * CFrame.Angles(math.rad(-25), dx * 0.4, 0), Color3.fromRGB(250, 220, 90), Enum.Material.SmoothPlastic)
+		end
+		partie("SeauGeant", Vector3.new(3, 3, 3), CFrame.new(base + Vector3.new(0, hauteur + 2, -profondeur / 3)), Color3.fromRGB(240, 130, 90), Enum.Material.Metal)
+		partie("BandeAqua", Vector3.new(largeur * 0.7, 1.2, 0.3), CFrame.new(facade + Vector3.new(0, hauteur - 1.6, 0.15)), Color3.fromRGB(120, 230, 255), Enum.Material.Neon)
+	elseif typeI == 29 then
+		-- v7 Centre spatial : fusee, tour de lancement et rampe
+		partie("FuseeCorps", Vector3.new(4, hauteur * 1.2, 4), CFrame.new(base + Vector3.new(0, hauteur * 0.6 + 1, -profondeur / 3)), Color3.fromRGB(240, 240, 248))
+		partie("FuseeCone", Vector3.new(3, 4, 3), CFrame.new(base + Vector3.new(0, hauteur * 1.2 + 3, -profondeur / 3)), Color3.fromRGB(220, 60, 60))
+		partie("Fuselage", Vector3.new(0.8, 3, 0.8), CFrame.new(base + Vector3.new(0, 1.5, -profondeur / 3)), Color3.fromRGB(255, 160, 60), Enum.Material.Neon)
+		partie("TourLancement", Vector3.new(1.6, hauteur * 1.3, 1.6), CFrame.new(base + Vector3.new(largeur / 3, hauteur * 0.65, -profondeur / 3)), Color3.fromRGB(190, 60, 50), Enum.Material.Metal)
+		partie("Rampe", Vector3.new(largeur * 0.6, 0.6, 6), CFrame.new(base + Vector3.new(0, 0.3, profondeur / 2 + 3)), Color3.fromRGB(120, 120, 130), Enum.Material.Concrete)
 	elseif typeI >= 14 then
 		-- Batiments de luxe : colonnes dorees + boule doree au sommet
 		for dx = -1, 1, 2 do
@@ -1552,6 +1599,10 @@ local function collecter(joueur, donnees)
 	if d.tutoriel and not d.tutoriel.fait and (d.tutoriel.etape or 0) == 1 then
 		avancerTutoriel(joueur, d)
 	end
+	-- v7 : contrats immobiliers
+	if avancerContrat then
+		avancerContrat(joueur, d, "collecter", 1)
+	end
 	if gagnerXP then
 		gagnerXP(joueur, 5)
 	end
@@ -1640,6 +1691,10 @@ local function ameliorer(joueur, donnees)
 	-- v5 : tutoriel - etape 3 reussie (premiere amelioration)
 	if d.tutoriel and not d.tutoriel.fait and (d.tutoriel.etape or 0) == 2 then
 		avancerTutoriel(joueur, d)
+	end
+	-- v7 : contrats immobiliers (objectif de niveau)
+	if avancerContrat then
+		avancerContrat(joueur, d, "niveau", donnees.niveau)
 	end
 	-- v3 : XP et trophees
 	if gagnerXP then
@@ -2417,7 +2472,9 @@ local function chargerJoueur(joueur)
 		-- v4 : statistiques, journal d'activite et historique de revente
 		stats = {}, journal = {}, historiqueVentes = {}, coffres = {}, parcour = {},
 		-- v5 : tutoriel de depart
-		tutoriel = {etape = 0, fait = false}}
+		tutoriel = {etape = 0, fait = false},
+		-- v7 : contrats immobiliers
+		contrats = {numero = 0, progression = 0, fini = false, reclame = false, termine = false}}
 
 	if magasin then
 		local ok, resultat = pcall(function()
@@ -2436,6 +2493,8 @@ local function chargerJoueur(joueur)
 			donnees.coffres = resultat.coffres or {}
 			donnees.parcour = resultat.parcour or {}
 			donnees.tutoriel = resultat.tutoriel or {etape = 0, fait = false}
+			-- v7 : contrats immobiliers
+			donnees.contrats = resultat.contrats or {numero = 0, progression = 0, fini = false, reclame = false, termine = false}
 			donnees.sauvegarde = resultat
 		end
 	end
@@ -2548,6 +2607,8 @@ local function sauvegarder(joueur)
 			coffres = d.coffres or {},
 			parcour = d.parcour or {},
 			tutoriel = d.tutoriel or {etape = 0, fait = false},
+			-- v7 : contrats immobiliers
+			contrats = d.contrats or {numero = 0, progression = 0, fini = false, reclame = false, termine = false},
 		})
 	end)
 	if magasinClassement then
@@ -5130,6 +5191,10 @@ RemoteConstruire.OnServerInvoke = function(joueur, action, indexParcelle, typeCh
 		if enregistrerJournal then
 			enregistrerJournal(joueur, "Construction : " .. t.nom .. " (" .. formatMontant(prix) .. " $)")
 		end
+		-- v7 : contrats immobiliers (construction sur terrain vide)
+		if avancerContrat then
+			avancerContrat(joueur, d, "construire", 1)
+		end
 		if gagnerXP then
 			gagnerXP(joueur, 15)
 		end
@@ -5202,6 +5267,308 @@ for _, q in ipairs(QUARTIERS_EST) do
 	etiquetteQ.Parent = panneauQ
 end
 -- fin v6
+
+-- ============================================================ v7 : contrats immobiliers (missions)
+local CONTRATS_MODELES = {
+	{type = "collecter", objectif = 10, texte = "Collecte 10 loyers (appuie sur E devant tes batiments).", recompense = 8000, xp = 40},
+	{type = "construire", objectif = 2, texte = "Construis 2 batiments sur des terrains vides (menu E).", recompense = 12000, xp = 50},
+	{type = "niveau", objectif = 3, texte = "Ameliore un batiment jusqu'au niveau 3 (touche T).", recompense = 20000, xp = 70},
+	{type = "collecter", objectif = 30, texte = "Collecte 30 loyers.", recompense = 30000, xp = 90},
+	{type = "niveau", objectif = 5, texte = "Ameliore un batiment jusqu'au niveau 5.", recompense = 90000, xp = 150},
+	{type = "richesse", objectif = 1000000, texte = "Atteins 1 000 000 $ en poche.", recompense = 60000, xp = 120},
+}
+
+-- progression des contrats : appele depuis collecter, ameliorer, RemoteConstruire
+function avancerContrat(joueur, d, typeEvenement, montant)
+	local c = d.contrats
+	if not c or c.termine then
+		return
+	end
+	local modele = CONTRATS_MODELES[c.numero]
+	if not modele or c.fini then
+		return
+	end
+	if modele.type == "richesse" then
+		c.progression = d.argent or 0
+		if c.progression >= modele.objectif then
+			c.fini = true
+			notifier(joueur, "CONTRAT TERMINE ! Reclame ta recompense dans le panneau Contrats.", true)
+		end
+	elseif modele.type == typeEvenement then
+		if typeEvenement == "niveau" then
+			c.progression = math.max(c.progression or 0, montant or 0)
+		else
+			c.progression = (c.progression or 0) + (montant or 0)
+		end
+		if c.progression >= modele.objectif then
+			c.fini = true
+			notifier(joueur, "CONTRAT TERMINE ! Reclame ta recompense dans le panneau Contrats.", true)
+		end
+	end
+end
+
+-- action "contrat" ajoutee au remote Progression (on enveloppe le handler existant)
+local invokeProgressionOrigine = RemoteProgression.OnServerInvoke
+RemoteProgression.OnServerInvoke = function(joueur, action, argument)
+	if action == "contrat" then
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return {ok = false, message = "Erreur, reessaie dans un instant."}
+		end
+		local c = d.contrats or {numero = 0, progression = 0, fini = false, reclame = false, termine = false}
+		d.contrats = c
+		if argument == "accepter" then
+			if c.termine then
+				return {ok = false, message = "Tous les contrats sont deja termines, bravo !"}
+			end
+			if c.numero == 0 then
+				c.numero = 1
+				c.progression = 0
+				c.fini = false
+				c.reclame = false
+			elseif c.fini and c.reclame and c.numero < #CONTRATS_MODELES then
+				c.numero = c.numero + 1
+				c.progression = 0
+				c.fini = false
+				c.reclame = false
+			else
+				return {ok = false, message = "Termine d'abord ton contrat actuel !"}
+			end
+			notifier(joueur, "Nouveau contrat : " .. CONTRATS_MODELES[c.numero].texte, true)
+		elseif argument == "reclamer" then
+			local modeleRec = CONTRATS_MODELES[c.numero]
+			if not modeleRec or not c.fini or c.reclame then
+				return {ok = false, message = "Rien a reclamer pour l'instant."}
+			end
+			c.reclame = true
+			definirArgent(joueur, d.argent + modeleRec.recompense)
+			if gagnerXP then
+				gagnerXP(joueur, modeleRec.xp)
+			end
+			if enregistrerJournal then
+				enregistrerJournal(joueur, "Contrat termine : +" .. formatMontant(modeleRec.recompense) .. " $")
+			end
+			if verifierTrophees then
+				verifierTrophees(joueur)
+			end
+			notifier(joueur, "Contrat termine ! +" .. formatMontant(modeleRec.recompense) .. " $ et +" .. modeleRec.xp .. " XP", true)
+			if c.numero >= #CONTRATS_MODELES then
+				c.termine = true
+				notifier(joueur, "INCROYABLE ! Tu as termine TOUS les contrats immobiliers !", true)
+			end
+		end
+		local modele = CONTRATS_MODELES[c.numero]
+		-- la progression "richesse" se met a jour en direct a chaque consultation
+		if modele and modele.type == "richesse" and not c.fini then
+			c.progression = d.argent or 0
+			if c.progression >= modele.objectif then
+				c.fini = true
+				notifier(joueur, "CONTRAT TERMINE ! Reclame ta recompense dans le panneau Contrats.", true)
+			end
+		end
+		return {
+			ok = true,
+			numero = c.numero,
+			total = #CONTRATS_MODELES,
+			texte = modele and modele.texte or "",
+			objectif = modele and modele.objectif or 0,
+			progression = c.progression or 0,
+			recompense = modele and modele.recompense or 0,
+			xp = modele and modele.xp or 0,
+			type = modele and modele.type or nil,
+			fini = c.fini or false,
+			reclame = c.reclame or false,
+			termine = c.termine or false,
+		}
+	end
+	return invokeProgressionOrigine(joueur, action, argument)
+end
+
+-- ============================================================ v7 : quartier des loisirs (nord)
+local plateauNord = creerPartie(Vector3.new(280, 2, 90), Vector3.new(0, -0.5, -200), Color3.fromRGB(120, 180, 100), Enum.Material.Grass)
+plateauNord.Name = "PlateauNord"
+-- route de liaison ville <-> quartier des loisirs
+creerPartie(Vector3.new(14, 0.2, 12), Vector3.new(0, 0.2, -157), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+
+-- 6 parcelles (indices 47 a 52) : Camping, Zoo, terrain, Aquaparc, Centre spatial, terrain
+creerParcelleAvancee(47, Vector3.new(-105, 0, -200), {typeIndex = 26, socleCouleur = Color3.fromRGB(140, 200, 120)})
+creerParcelleAvancee(48, Vector3.new(-63, 0, -200), {typeIndex = 27, socleCouleur = Color3.fromRGB(140, 200, 120)})
+creerParcelleAvancee(49, Vector3.new(-21, 0, -200), {typeIndex = 19, socleCouleur = Color3.fromRGB(140, 200, 120)})
+creerParcelleAvancee(50, Vector3.new(21, 0, -200), {typeIndex = 28, socleCouleur = Color3.fromRGB(140, 200, 120)})
+creerParcelleAvancee(51, Vector3.new(63, 0, -200), {typeIndex = 29, socleCouleur = Color3.fromRGB(140, 200, 120)})
+creerParcelleAvancee(52, Vector3.new(105, 0, -200), {typeIndex = 19, socleCouleur = Color3.fromRGB(140, 200, 120)})
+
+-- panneau du quartier
+local poteauLoisirs = Instance.new("Part")
+poteauLoisirs.Anchored = true
+poteauLoisirs.Size = Vector3.new(1, 12, 1)
+poteauLoisirs.Color = Color3.fromRGB(60, 60, 65)
+poteauLoisirs.Material = Enum.Material.Metal
+poteauLoisirs.CFrame = CFrame.new(-135, 6, -200)
+poteauLoisirs.Parent = ville
+local panneauLoisirs = Instance.new("BillboardGui")
+panneauLoisirs.Size = UDim2.new(0, 280, 0, 80)
+panneauLoisirs.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
+panneauLoisirs.MaxDistance = 250
+panneauLoisirs.AlwaysOnTop = false
+panneauLoisirs.Adornee = poteauLoisirs
+panneauLoisirs.Parent = poteauLoisirs
+local etiquetteLoisirs = Instance.new("TextLabel")
+etiquetteLoisirs.Size = UDim2.new(1, 0, 1, 0)
+etiquetteLoisirs.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+etiquetteLoisirs.BackgroundTransparency = 0.15
+etiquetteLoisirs.TextColor3 = Color3.fromRGB(140, 235, 150)
+etiquetteLoisirs.TextSize = 15
+etiquetteLoisirs.Font = Enum.Font.GothamBold
+etiquetteLoisirs.TextWrapped = true
+etiquetteLoisirs.Text = "QUARTIER DES LOISIRS\nCamping - Zoo - Aquaparc - Centre spatial"
+etiquetteLoisirs.Parent = panneauLoisirs
+
+-- ============================================================ v7 : grande roue communautaire
+etatMonde.grandeRoue = {finance = 0, objectif = 500000, terminee = false}
+-- persistance : une seule sauvegarde mondiale quand le projet est finance
+if magasin then
+	pcall(function()
+		if magasin:GetAsync("GrandeRoue_v1") then
+			etatMonde.grandeRoue.finance = etatMonde.grandeRoue.objectif
+			etatMonde.grandeRoue.terminee = true
+		end
+	end)
+end
+
+local centreRoue = Vector3.new(0, 22, -238)
+local rayonRoue = 15
+-- piliers et essieu
+for dx = -1, 1, 2 do
+	local pilier = Instance.new("Part")
+	pilier.Anchored = true
+	pilier.Size = Vector3.new(2, 22, 2)
+	pilier.Color = Color3.fromRGB(90, 95, 105)
+	pilier.Material = Enum.Material.Metal
+	pilier.CFrame = CFrame.new(centreRoue + Vector3.new(dx * 8, -11, 0))
+	pilier.Parent = ville
+end
+local essieu = Instance.new("Part")
+essieu.Anchored = true
+essieu.Shape = Enum.PartType.Cylinder
+essieu.Size = Vector3.new(3, 4, 4)
+essieu.Color = Color3.fromRGB(255, 200, 60)
+essieu.Material = Enum.Material.Metal
+essieu.CFrame = CFrame.new(centreRoue) * CFrame.Angles(0, 0, math.rad(90))
+essieu.Parent = ville
+-- 12 cabines
+local cabinesRoue = {}
+local COULEURS_CABINES = {
+	Color3.fromRGB(235, 85, 85), Color3.fromRGB(250, 180, 70), Color3.fromRGB(120, 200, 110),
+	Color3.fromRGB(90, 160, 230), Color3.fromRGB(180, 120, 220), Color3.fromRGB(250, 220, 120),
+}
+for i = 1, 12 do
+	local cabine = Instance.new("Part")
+	cabine.Anchored = true
+	cabine.Size = Vector3.new(3, 3, 3)
+	cabine.Color = COULEURS_CABINES[((i - 1) % #COULEURS_CABINES) + 1]
+	cabine.Material = Enum.Material.SmoothPlastic
+	cabine.Parent = ville
+	table.insert(cabinesRoue, cabine)
+end
+local function placerCabines(angle)
+	for i, cabine in ipairs(cabinesRoue) do
+		local a = angle + (i - 1) * math.pi * 2 / #cabinesRoue
+		cabine.CFrame = CFrame.new(centreRoue + Vector3.new(math.cos(a) * rayonRoue, math.sin(a) * rayonRoue, 0))
+	end
+end
+placerCabines(0)
+-- boite a dons + panneau d'avancement du projet
+local boiteDon = Instance.new("Part")
+boiteDon.Anchored = true
+boiteDon.Size = Vector3.new(6, 4, 4)
+boiteDon.Color = Color3.fromRGB(200, 60, 60)
+boiteDon.Material = Enum.Material.SmoothPlastic
+boiteDon.CFrame = CFrame.new(centreRoue + Vector3.new(18, -20, 8))
+boiteDon.Parent = ville
+local panneauRoue = Instance.new("BillboardGui")
+panneauRoue.Size = UDim2.new(0, 300, 0, 90)
+panneauRoue.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+panneauRoue.MaxDistance = 200
+panneauRoue.AlwaysOnTop = false
+panneauRoue.Adornee = boiteDon
+panneauRoue.Parent = boiteDon
+local texteRoue = Instance.new("TextLabel")
+texteRoue.Size = UDim2.new(1, 0, 1, 0)
+texteRoue.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+texteRoue.BackgroundTransparency = 0.15
+texteRoue.TextColor3 = Color3.fromRGB(255, 215, 90)
+texteRoue.TextSize = 15
+texteRoue.Font = Enum.Font.GothamBold
+texteRoue.TextWrapped = true
+texteRoue.Parent = panneauRoue
+local function majPanneauRoue()
+	if etatMonde.grandeRoue.terminee then
+		texteRoue.Text = "GRANDE ROUE EN MARCHE !\nTous les loyers +10 %"
+	else
+		texteRoue.Text = "PROJET URBAIN : GRANDE ROUE\nDons : " .. formatMontant(etatMonde.grandeRoue.finance) .. " / " .. formatMontant(etatMonde.grandeRoue.objectif) .. " $"
+	end
+end
+majPanneauRoue()
+local promptDon = Instance.new("ProximityPrompt")
+promptDon.Name = "PromptDonRoue"
+promptDon.ObjectText = "Projet urbain : GRANDE ROUE"
+promptDon.ActionText = "Faire un don (10 000 $)"
+promptDon.KeyboardKeyCode = Enum.KeyCode.E
+promptDon.HoldDuration = 0
+promptDon.MaxActivationDistance = 12
+promptDon.RequiresLineOfSight = false
+promptDon.Parent = boiteDon
+promptDon.Triggered:Connect(function(joueur)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return
+	end
+	if etatMonde.grandeRoue.terminee then
+		notifier(joueur, "La Grande Roue est deja financee, profite du bonus de loyers !", false)
+		return
+	end
+	if d.argent < 10000 then
+		notifier(joueur, "Il te faut 10 000 $ pour faire un don au projet !", false)
+		return
+	end
+	definirArgent(joueur, d.argent - 10000)
+	etatMonde.grandeRoue.finance = etatMonde.grandeRoue.finance + 10000
+	notifier(joueur, "Merci pour ton don ! Projet finance a " .. math.floor(100 * etatMonde.grandeRoue.finance / etatMonde.grandeRoue.objectif) .. " %", true)
+	if enregistrerJournal then
+		enregistrerJournal(joueur, "Don Grande Roue : 10 000 $")
+	end
+	majPanneauRoue()
+	if etatMonde.grandeRoue.finance >= etatMonde.grandeRoue.objectif then
+		etatMonde.grandeRoue.terminee = true
+		majPanneauRoue()
+		promptDon.Enabled = false
+		for _, autre in ipairs(Players:GetPlayers()) do
+			notifier(autre, "LA GRANDE ROUE EST FINANCEE ! Tous les loyers de la ville gagnent +10 % !", true)
+			RemoteEffet:FireClient(autre, "feuartifice")
+		end
+		if magasin then
+			pcall(function()
+				magasin:SetAsync("GrandeRoue_v1", true)
+			end)
+		end
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Projet Grande Roue termine !")
+		end
+	end
+end)
+-- rotation de la roue une fois financee
+task.spawn(function()
+	local angleRoue = 0
+	while true do
+		task.wait(0.03)
+		if etatMonde.grandeRoue.terminee then
+			angleRoue = angleRoue + 0.02
+			placerCabines(angleRoue)
+		end
+	end
+end)
+-- fin v7
 ]]></ProtectedString>
       </Properties>
     </Item>
@@ -6711,7 +7078,7 @@ arrondir(fondCarte, 8)
 
 -- bornes du monde : x dans [-260, 330], z dans [-160, 310]
 local carteMinX, carteMaxX = -260, 330
-local carteMinZ, carteMaxZ = -160, 310
+local carteMinZ, carteMaxZ = -260, 310
 local function versCarte(x, z)
 	local u = (x - carteMinX) / (carteMaxX - carteMinX)
 	local v = (z - carteMinZ) / (carteMaxZ - carteMinZ)
@@ -7279,6 +7646,135 @@ for _, pos in ipairs({
 	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
 end
 -- fin v6
+
+-- ============================================================ v7 : contrats immobiliers
+local boutonContrats = creerBouton("Contrats", UDim2.new(0, 12, 1, -408), Color3.fromRGB(160, 110, 60))
+local cadreContrats, titreContrats = creerCadre(420, 360)
+titreContrats.Text = "CONTRATS IMMOBILIERS"
+table.insert(cadres, cadreContrats)
+
+local texteContrat = Instance.new("TextLabel")
+texteContrat.Size = UDim2.new(1, -36, 0, 110)
+texteContrat.Position = UDim2.new(0, 18, 0, 44)
+texteContrat.BackgroundTransparency = 1
+texteContrat.TextColor3 = Color3.fromRGB(220, 225, 235)
+texteContrat.TextSize = 14
+texteContrat.Font = Enum.Font.Gotham
+texteContrat.TextWrapped = true
+texteContrat.TextYAlignment = Enum.TextYAlignment.Top
+texteContrat.Text = "Chargement..."
+texteContrat.Parent = cadreContrats
+
+local texteProgression = Instance.new("TextLabel")
+texteProgression.Size = UDim2.new(1, -36, 0, 30)
+texteProgression.Position = UDim2.new(0, 18, 0, 160)
+texteProgression.BackgroundTransparency = 1
+texteProgression.TextColor3 = Color3.fromRGB(255, 215, 90)
+texteProgression.TextSize = 16
+texteProgression.Font = Enum.Font.GothamBold
+texteProgression.Text = ""
+texteProgression.Parent = cadreContrats
+
+local texteRecompense = Instance.new("TextLabel")
+texteRecompense.Size = UDim2.new(1, -36, 0, 26)
+texteRecompense.Position = UDim2.new(0, 18, 0, 192)
+texteRecompense.BackgroundTransparency = 1
+texteRecompense.TextColor3 = Color3.fromRGB(140, 235, 150)
+texteRecompense.TextSize = 14
+texteRecompense.Font = Enum.Font.Gotham
+texteRecompense.Text = ""
+texteRecompense.Parent = cadreContrats
+
+local boutonActionContrat = Instance.new("TextButton")
+boutonActionContrat.Size = UDim2.new(0, 220, 0, 42)
+boutonActionContrat.Position = UDim2.new(0.5, -110, 0, 250)
+boutonActionContrat.BackgroundColor3 = Color3.fromRGB(60, 170, 90)
+boutonActionContrat.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonActionContrat.TextSize = 15
+boutonActionContrat.Font = Enum.Font.GothamBold
+boutonActionContrat.Text = "Accepter"
+boutonActionContrat.Parent = cadreContrats
+arrondir(boutonActionContrat, 10)
+
+local etatContrat = {numero = 0, fini = false, reclame = false}
+
+local fonctionRafraichirContrats
+fonctionRafraichirContrats = function()
+	local ok, resultat = pcall(function()
+		return RemoteProgression:InvokeServer("contrat")
+	end)
+	if not ok or not resultat or not resultat.ok then
+		return
+	end
+	etatContrat.numero = resultat.numero or 0
+	etatContrat.fini = resultat.fini or false
+	etatContrat.reclame = resultat.reclame or false
+	if resultat.termine then
+		titreContrats.Text = "CONTRATS — TOUS TERMINES !"
+		texteContrat.Text = "Bravo ! Tu as termine tous les contrats immobiliers de la ville. La Grande Roue et les quartiers t'attendent !"
+		texteProgression.Text = ""
+		texteRecompense.Text = ""
+		boutonActionContrat.Visible = false
+		return
+	end
+	titreContrats.Text = "CONTRATS " .. (resultat.numero or 0) .. "/" .. (resultat.total or 6)
+	texteContrat.Text = resultat.texte or ""
+	texteRecompense.Text = "Recompense : " .. formatMontant(resultat.recompense or 0) .. " $ + " .. (resultat.xp or 0) .. " XP"
+	if resultat.fini and not resultat.reclame then
+		texteProgression.Text = "CONTRAT TERMINE !"
+		boutonActionContrat.Text = "Reclamer la recompense"
+		boutonActionContrat.Visible = true
+	elseif (resultat.numero or 0) > 0 then
+		local unite = resultat.type == "richesse" and " $" or ""
+		texteProgression.Text = "Progression : " .. tostring(resultat.progression or 0) .. " / " .. tostring(resultat.objectif or 0) .. unite
+		boutonActionContrat.Text = "Contrat en cours..."
+		boutonActionContrat.Visible = false
+	else
+		texteProgression.Text = "Aucun contrat actif."
+		boutonActionContrat.Text = "Accepter ce contrat"
+		boutonActionContrat.Visible = true
+	end
+end
+
+boutonActionContrat.MouseButton1Click:Connect(function()
+	local action = "accepter"
+	if etatContrat.fini and not etatContrat.reclame then
+		action = "reclamer"
+	end
+	pcall(function()
+		return RemoteProgression:InvokeServer("contrat", action)
+	end)
+	fonctionRafraichirContrats()
+end)
+
+boutonContrats.MouseButton1Click:Connect(function()
+	basculer(cadreContrats)
+	fonctionRafraichirContrats()
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(6)
+		if cadreContrats.Visible then
+			fonctionRafraichirContrats()
+		end
+	end
+end)
+
+-- ============================================================ v7 : quartier des loisirs sur la mini-carte
+table.insert(POS_PARCELLES, Vector3.new(-105, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(-63, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(-21, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(21, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(63, 0, -200))
+table.insert(POS_PARCELLES, Vector3.new(105, 0, -200))
+for _, pos in ipairs({
+	Vector3.new(-105, 0, -200), Vector3.new(-63, 0, -200), Vector3.new(-21, 0, -200),
+	Vector3.new(21, 0, -200), Vector3.new(63, 0, -200), Vector3.new(105, 0, -200),
+}) do
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+-- fin v7
 ]]></ProtectedString>
       </Properties>
     </Item>
