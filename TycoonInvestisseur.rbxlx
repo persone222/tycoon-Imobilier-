@@ -216,6 +216,9 @@ local TYPES_BATIMENTS = {
 	{nom = "Hangar d'avion", prix = 600000, revenu = 5000, couleur = Color3.fromRGB(185, 190, 200), largeur = 22, profondeur = 18, hauteur = 14},
 	{nom = "Tour de controle", prix = 300000, revenu = 3000, couleur = Color3.fromRGB(210, 210, 220), largeur = 12, profondeur = 12, hauteur = 22},
 	{nom = "Concession de voitures", prix = 200000, revenu = 4000, couleur = Color3.fromRGB(230, 180, 60), largeur = 18, profondeur = 16, hauteur = 8},
+	-- v10 : usines avancees (production plus rentable)
+	{nom = "Raffinerie", prix = 1500000, revenu = 6000, couleur = Color3.fromRGB(200, 130, 60), largeur = 20, profondeur = 18, hauteur = 14},
+	{nom = "Usine high-tech", prix = 3500000, revenu = 12000, couleur = Color3.fromRGB(120, 220, 240), largeur = 20, profondeur = 18, hauteur = 16},
 }
 
 local SPECIALES = {
@@ -907,6 +910,20 @@ local function decorerBatiment(donnees, modele, t, pos, hauteur, largeur, profon
 		for i = -1, 1, 2 do
 			partie("VoitureExpo" .. i, Vector3.new(4.4, 1.4, 8), CFrame.new(base + Vector3.new(i * 5, 0.9, profondeur / 2 + 5)), i == 1 and Color3.fromRGB(220, 60, 60) or Color3.fromRGB(60, 120, 220), Enum.Material.SmoothPlastic)
 		end
+	elseif typeI == 34 then
+		-- v10 Raffinerie : cuves, tuyaux et flamme
+		partie("Cuve1", Vector3.new(5, 8, 5), CFrame.new(base + Vector3.new(-largeur / 3, 4, -profondeur / 3)), Color3.fromRGB(210, 150, 80), Enum.Material.Metal)
+		partie("Cuve2", Vector3.new(4, 6, 4), CFrame.new(base + Vector3.new(largeur / 3, 3, -profondeur / 3)), Color3.fromRGB(190, 140, 90), Enum.Material.Metal)
+		partie("Tuyau", Vector3.new(largeur * 0.8, 0.8, 0.8), CFrame.new(base + Vector3.new(0, 7, -profondeur / 3)), Color3.fromRGB(150, 150, 160), Enum.Material.Metal)
+		partie("FlammeRaffinerie", Vector3.new(1.2, 2.4, 1.2), CFrame.new(base + Vector3.new(0, hauteur + 1.2, 0)), Color3.fromRGB(255, 160, 60), Enum.Material.Neon)
+		partie("BandeRaffinerie", Vector3.new(largeur * 0.6, 1, 0.3), CFrame.new(facade + Vector3.new(0, hauteur - 1.5, 0.15)), Color3.fromRGB(255, 140, 60), Enum.Material.Neon)
+	elseif typeI == 35 then
+		-- v10 Usine high-tech : cube de verre, antenne et neons cyan
+		partie("CubeVerre", Vector3.new(largeur * 0.5, hauteur * 0.4, profondeur * 0.5), CFrame.new(base + Vector3.new(0, hauteur + hauteur * 0.2, 0)), Color3.fromRGB(150, 240, 255), Enum.Material.Glass)
+		partie("AntenneTech", Vector3.new(0.3, 6, 0.3), CFrame.new(base + Vector3.new(largeur / 4, hauteur + hauteur * 0.4 + 3, 0)), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
+		partie("BulleTech", Vector3.new(1.4, 1.4, 1.4), CFrame.new(base + Vector3.new(largeur / 4, hauteur + hauteur * 0.4 + 6.6, 0)), Color3.fromRGB(120, 255, 240), Enum.Material.Neon)
+		partie("BandeTech", Vector3.new(largeur * 0.85, 0.8, 0.3), CFrame.new(facade + Vector3.new(0, hauteur * 0.6, 0.15)), Color3.fromRGB(120, 255, 240), Enum.Material.Neon)
+		partie("BandeTech2", Vector3.new(largeur * 0.85, 0.8, 0.3), CFrame.new(facade + Vector3.new(0, hauteur * 0.3, 0.15)), Color3.fromRGB(120, 255, 240), Enum.Material.Neon)
 	elseif typeI >= 14 then
 		-- Batiments de luxe : colonnes dorees + boule doree au sommet
 		for dx = -1, 1, 2 do
@@ -1596,6 +1613,16 @@ local function acheter(joueur, donnees)
 		notifier(joueur, "La cite flottante se debloque apres ta DEUXIEME reincarnation !", false)
 		return
 	end
+	-- v10 : Ville Futura, trois reincarnations
+	if donnees.villeFutura and (d.reincarnations or 0) < 3 and not isAdmin(joueur) then
+		notifier(joueur, "La Ville Futura se debloque apres ta TROISIEME reincarnation !", false)
+		return
+	end
+	-- v10 : Colonia, la ville spatiale, cinq reincarnations
+	if donnees.villeColonia and (d.reincarnations or 0) < 5 and not isAdmin(joueur) then
+		notifier(joueur, "Colonia se debloque apres ta CINQUIEME reincarnation !", false)
+		return
+	end
 	local t = defParcelle(donnees)
 	local prix = prixActuel(donnees)
 	if d.argent < prix then
@@ -1623,7 +1650,7 @@ local function acheter(joueur, donnees)
 		creerBatiment(donnees)
 		jouerConstruction(donnees, TYPES_BATIMENTS[donnees.typeIndex].phases == true)
 		-- v8 : usines/entrepots produisent des articles, le hangar offre une boutique d'avion
-		if donnees.typeIndex == 9 or donnees.typeIndex == 30 then
+		if donnees.typeIndex == 9 or donnees.typeIndex == 30 or donnees.typeIndex == 34 or donnees.typeIndex == 35 then
 			creerPromptVente(donnees)
 		end
 		if donnees.typeIndex == 31 then
@@ -2588,7 +2615,7 @@ local function restaurerParcelles(joueur, parcellesSauvegardees)
 				donnees.loyer = 0
 				creerBatiment(donnees)
 				-- v8 : production et boutique d'avion restorees
-				if donnees.typeIndex == 9 or donnees.typeIndex == 30 then
+				if donnees.typeIndex == 9 or donnees.typeIndex == 30 or donnees.typeIndex == 34 or donnees.typeIndex == 35 then
 					creerPromptVente(donnees)
 				end
 				if donnees.typeIndex == 31 then
@@ -5800,6 +5827,15 @@ end
 
 -- ============================================================ v8 : production des usines et entrepots (produire puis vendre)
 local PRIX_ARTICLE = 150
+-- v10 : valeur d'un article selon le type d'usine
+local function valeurArticleUsine(donnees)
+	if donnees.typeIndex == 34 then
+		return 400
+	elseif donnees.typeIndex == 35 then
+		return 800
+	end
+	return PRIX_ARTICLE
+end
 
 function creerPromptVente(donnees)
 	if donnees.promptVente then
@@ -5829,7 +5865,7 @@ function creerPromptVente(donnees)
 			notifier(joueur, "La production n'est pas prete, attends un peu !", false)
 			return
 		end
-		local gain = stock * PRIX_ARTICLE * (donnees.niveau or 1)
+		local gain = stock * valeurArticleUsine(donnees) * (donnees.niveau or 1)
 		donnees.stock = 0
 		definirArgent(joueur, d.argent + gain)
 		prompt.ActionText = "Vendre la production (0 article)"
@@ -5854,10 +5890,10 @@ task.spawn(function()
 	while true do
 		task.wait(8)
 		for _, donnees in ipairs(parcelles) do
-			if donnees.etat == "possede" and donnees.proprietaire and (donnees.typeIndex == 9 or donnees.typeIndex == 30) then
+			if donnees.etat == "possede" and donnees.proprietaire and (donnees.typeIndex == 9 or donnees.typeIndex == 30 or donnees.typeIndex == 34 or donnees.typeIndex == 35) then
 				donnees.stock = math.min((donnees.stock or 0) + 1, 60)
 				if donnees.promptVente then
-					donnees.promptVente.ActionText = "Vendre la production (" .. donnees.stock .. " articles - " .. formatMontant(donnees.stock * PRIX_ARTICLE * (donnees.niveau or 1)) .. " $)"
+					donnees.promptVente.ActionText = "Vendre la production (" .. donnees.stock .. " articles - " .. formatMontant(donnees.stock * valeurArticleUsine(donnees) * (donnees.niveau or 1)) .. " $)"
 				end
 			end
 		end
@@ -5866,7 +5902,7 @@ end)
 
 -- prompt de vente sur les usines deja construites au demarrage
 for _, donnees in ipairs(parcelles) do
-	if donnees.etat == "possede" and (donnees.typeIndex == 9 or donnees.typeIndex == 30) then
+	if donnees.etat == "possede" and (donnees.typeIndex == 9 or donnees.typeIndex == 30 or donnees.typeIndex == 34 or donnees.typeIndex == 35) then
 		creerPromptVente(donnees)
 	end
 end
@@ -6688,6 +6724,203 @@ task.spawn(function()
 	end
 end)
 -- fin v9
+
+-- ============================================================ v10 : nouvelles usines du quartier industriel
+creerParcelleAvancee(65, Vector3.new(180, 0, -163), {typeIndex = 34, socleCouleur = Color3.fromRGB(140, 135, 130)})
+creerParcelleAvancee(66, Vector3.new(215, 0, -163), {typeIndex = 35, socleCouleur = Color3.fromRGB(140, 135, 130)})
+creerParcelleAvancee(67, Vector3.new(250, 0, -163), {typeIndex = 35, socleCouleur = Color3.fromRGB(140, 135, 130)})
+
+-- ============================================================ v10 : Ville Futura (3 reincarnations) et Colonia (5 reincarnations)
+-- teleporteurs a acces restreint
+local function creerPortailVille(position, destination, nomVille, reincarnationsRequises, couleur)
+	local portail = Instance.new("Part")
+	portail.Anchored = true
+	portail.Size = Vector3.new(6, 1, 6)
+	portail.Color = couleur
+	portail.Material = Enum.Material.Neon
+	portail.CFrame = CFrame.new(position)
+	portail.Name = "Portail_" .. nomVille
+	portail.Parent = ville
+	local anneau = Instance.new("Part")
+	anneau.Anchored = true
+	anneau.Shape = Enum.PartType.Cylinder
+	anneau.Size = Vector3.new(0.8, 7, 7)
+	anneau.Color = couleur
+	anneau.Material = Enum.Material.Neon
+	anneau.Transparency = 0.4
+	anneau.CFrame = CFrame.new(position + Vector3.new(0, 4, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	anneau.Parent = ville
+	local panneauPortail = Instance.new("BillboardGui")
+	panneauPortail.Size = UDim2.new(0, 240, 0, 60)
+	panneauPortail.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
+	panneauPortail.MaxDistance = 150
+	panneauPortail.Adornee = portail
+	panneauPortail.Parent = portail
+	local textePortail = Instance.new("TextLabel")
+	textePortail.Size = UDim2.new(1, 0, 1, 0)
+	textePortail.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	textePortail.BackgroundTransparency = 0.15
+	textePortail.TextColor3 = couleur
+	textePortail.TextSize = 14
+	textePortail.Font = Enum.Font.GothamBold
+	textePortail.TextWrapped = true
+	textePortail.Text = "PORTAIL : " .. string.upper(nomVille) .. "\n" .. reincarnationsRequises .. " reincarnations requises"
+	textePortail.Parent = panneauPortail
+	local promptPortail = Instance.new("ProximityPrompt")
+	promptPortail.Name = "PromptPortail"
+	promptPortail.ObjectText = "Portail vers " .. nomVille
+	promptPortail.ActionText = "Voyager vers " .. nomVille
+	promptPortail.KeyboardKeyCode = Enum.KeyCode.E
+	promptPortail.HoldDuration = 0
+	promptPortail.MaxActivationDistance = 10
+	promptPortail.RequiresLineOfSight = false
+	promptPortail.Parent = portail
+	promptPortail.Triggered:Connect(function(joueur)
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return
+		end
+		if (d.reincarnations or 0) < reincarnationsRequises and not isAdmin(joueur) then
+			notifier(joueur, nomVille .. " se debloque apres " .. reincarnationsRequises .. " reincarnations (tu en as " .. (d.reincarnations or 0) .. ") !", false)
+			return
+		end
+		local perso = joueur.Character
+		if perso and perso:FindFirstChild("HumanoidRootPart") then
+			perso:PivotTo(CFrame.new(destination + Vector3.new(0, 5, 0)))
+			notifier(joueur, "Bienvenue a " .. nomVille .. " !", true)
+		end
+	end)
+end
+
+-- Ville Futura : plateforme flottante high-tech a l'ouest, y = 60
+local plateformeFutura = creerPartie(Vector3.new(130, 2, 130), Vector3.new(-260, 59, 0), Color3.fromRGB(90, 100, 130), Enum.Material.Metal)
+plateformeFutura.Name = "VilleFutura"
+-- decor neon de Futura
+for _, pilier in ipairs({{-320, -55}, {-200, -55}, {-320, 55}, {-200, 55}}) do
+	local tour = Instance.new("Part")
+	tour.Anchored = true
+	tour.Size = Vector3.new(3, 26, 3)
+	tour.Color = Color3.fromRGB(120, 255, 240)
+	tour.Material = Enum.Material.Neon
+	tour.CFrame = CFrame.new(pilier[1], 73, pilier[2])
+	tour.Parent = ville
+end
+creerPortailVille(Vector3.new(14, 0.3, 120), Vector3.new(-260, 60, 60), "Ville Futura", 3, Color3.fromRGB(120, 255, 240))
+creerPortailVille(Vector3.new(-260, 60.3, 58), Vector3.new(0, 0, 120), "Centre-ville", 0, Color3.fromRGB(120, 255, 240))
+creerParcelleAvancee(68, Vector3.new(-290, 60, -30), {typeIndex = 15, villeFutura = true, socleCouleur = Color3.fromRGB(120, 255, 240)})
+creerParcelleAvancee(69, Vector3.new(-230, 60, -30), {typeIndex = 16, villeFutura = true, socleCouleur = Color3.fromRGB(120, 255, 240)})
+creerParcelleAvancee(70, Vector3.new(-260, 60, 30), {typeIndex = 19, villeFutura = true, socleCouleur = Color3.fromRGB(120, 255, 240)})
+
+-- Colonia : cite spatiale au loin, y = 100
+local plateformeColonia = creerPartie(Vector3.new(130, 2, 130), Vector3.new(320, 99, -320), Color3.fromRGB(60, 60, 90), Enum.Material.Slate)
+plateformeColonia.Name = "VilleColonia"
+-- decor : dome et etoiles
+local domeColonia = Instance.new("Part")
+domeColonia.Anchored = true
+domeColonia.Shape = Enum.PartType.Ball
+domeColonia.Size = Vector3.new(30, 30, 30)
+domeColonia.Color = Color3.fromRGB(150, 150, 255)
+domeColonia.Material = Enum.Material.Glass
+domeColonia.Transparency = 0.6
+domeColonia.CFrame = CFrame.new(320, 108, -380)
+domeColonia.Parent = ville
+for i = 1, 30 do
+	local etoile = Instance.new("Part")
+	etoile.Anchored = true
+	etoile.CanCollide = false
+	etoile.Shape = Enum.PartType.Ball
+	etoile.Size = Vector3.new(0.8, 0.8, 0.8)
+	etoile.Color = Color3.fromRGB(255, 255, 220)
+	etoile.Material = Enum.Material.Neon
+	etoile.CFrame = CFrame.new(math.random(260, 380), math.random(120, 170), math.random(-380, -260))
+	etoile.Parent = ville
+end
+creerPortailVille(Vector3.new(-14, 0.3, 120), Vector3.new(320, 100, -266), "Colonia", 5, Color3.fromRGB(180, 160, 255))
+creerPortailVille(Vector3.new(320, 100.3, -268), Vector3.new(0, 0, 120), "Centre-ville", 0, Color3.fromRGB(180, 160, 255))
+creerParcelleAvancee(71, Vector3.new(290, 100, -290), {typeIndex = 16, villeColonia = true, socleCouleur = Color3.fromRGB(180, 160, 255)})
+creerParcelleAvancee(72, Vector3.new(350, 100, -290), {typeIndex = 17, villeColonia = true, socleCouleur = Color3.fromRGB(180, 160, 255)})
+creerParcelleAvancee(73, Vector3.new(290, 100, -350), {typeIndex = 15, villeColonia = true, socleCouleur = Color3.fromRGB(180, 160, 255)})
+creerParcelleAvancee(74, Vector3.new(350, 100, -350), {typeIndex = 19, villeColonia = true, socleCouleur = Color3.fromRGB(180, 160, 255)})
+
+-- ============================================================ v10 : nouvelles commandes admin
+local invokeAdminOrigine = RemoteAdmin.OnServerInvoke
+RemoteAdmin.OnServerInvoke = function(joueur, action)
+	if isAdmin(joueur) then
+		local d = obtenirDonnees(joueur)
+		if d then
+			if action == "boost" then
+				d.boostFin = os.clock() + 600
+				notifier(joueur, "ADMIN : boost x2 pendant 10 minutes !", true)
+				return {ok = true, message = "Boost x2 pendant 10 min !"}
+			elseif action == "usines" then
+				local remplies = 0
+				for _, donnees in ipairs(parcelles) do
+					if donnees.etat == "possede" and donnees.proprietaire == joueur
+						and (donnees.typeIndex == 9 or donnees.typeIndex == 30 or donnees.typeIndex == 34 or donnees.typeIndex == 35) then
+						donnees.stock = 60
+						remplies = remplies + 1
+						if donnees.promptVente then
+							donnees.promptVente.ActionText = "Vendre la production (60 articles - " .. formatMontant(60 * valeurArticleUsine(donnees) * (donnees.niveau or 1)) .. " $)"
+						end
+					end
+				end
+				return {ok = true, message = remplies .. " usines remplies a 60 articles !"}
+			elseif action == "bourse" then
+				for i = 1, #DISTRITS_BOURSE do
+					etatMonde.bourse.prix[i] = math.min(math.floor(etatMonde.bourse.prix[i] * 1.2), math.floor(DISTRITS_BOURSE[i].base * 3))
+				end
+				return {ok = true, message = "Tous les cours de la bourse montent de 20 % !"}
+			elseif action == "cristaux" then
+				for i = 1, 10 do
+					local cristal = Instance.new("Part")
+					cristal.Anchored = true
+					cristal.Size = Vector3.new(1.6, 3.2, 1.6)
+					cristal.Color = Color3.fromHSV(0.75 + math.random() * 0.15, 0.8, 1)
+					cristal.Material = Enum.Material.Neon
+					cristal.Name = "CristalDesert"
+					cristal.CFrame = CFrame.new(math.random(-250, -165), 1.6, math.random(-70, 70)) * CFrame.Angles(0, math.random() * 3, 0)
+					cristal.Parent = ville
+					local valeurC = math.random(3000, 8000)
+					local prisC = false
+					cristal.Touched:Connect(function(toucheur)
+						if prisC then
+							return
+						end
+						local persoC = toucheur and toucheur.Parent
+						local humainC = persoC and persoC:FindFirstChildOfClass("Humanoid")
+						if not humainC then
+							return
+						end
+						local joueurC = Players:GetPlayerFromCharacter(persoC)
+						if not joueurC then
+							return
+						end
+						prisC = true
+						local dC = obtenirDonnees(joueurC)
+						if dC then
+							definirArgent(joueurC, dC.argent + valeurC)
+							notifier(joueurC, "Cristal extrait : +" .. formatMontant(valeurC) .. " $ !", true)
+						end
+						cristal:Destroy()
+					end)
+					game:GetService("Debris"):AddItem(cristal, 180)
+				end
+				return {ok = true, message = "10 cristaux apparaissent dans le desert !"}
+			elseif action == "cycle" then
+				local lighting = game:GetService("Lighting")
+				if lighting.ClockTime > 6 and lighting.ClockTime < 18 then
+					lighting.ClockTime = 21
+					return {ok = true, message = "Nuit installee !"}
+				else
+					lighting.ClockTime = 12
+					return {ok = true, message = "Jour installe !"}
+				end
+			end
+		end
+	end
+	return invokeAdminOrigine(joueur, action)
+end
+-- fin v10
 ]]></ProtectedString>
       </Properties>
     </Item>
@@ -8196,8 +8429,8 @@ fondCarte.Parent = cadreCarte
 arrondir(fondCarte, 8)
 
 -- bornes du monde : x dans [-260, 330], z dans [-160, 310]
-local carteMinX, carteMaxX = -260, 330
-local carteMinZ, carteMaxZ = -260, 310
+local carteMinX, carteMaxX = -320, 400
+local carteMinZ, carteMaxZ = -420, 330
 local function versCarte(x, z)
 	local u = (x - carteMinX) / (carteMaxX - carteMinX)
 	local v = (z - carteMinZ) / (carteMaxZ - carteMinZ)
@@ -9031,7 +9264,7 @@ end)
 local RemoteAdmin = remotes:WaitForChild("Admin")
 local boutonAdmin = creerBouton("Admin", UDim2.new(0, 12, 1, -448), Color3.fromRGB(180, 60, 60))
 boutonAdmin.Visible = false
-local cadreAdmin, titreAdmin = creerCadre(380, 300)
+local cadreAdmin, titreAdmin = creerCadre(380, 540)
 titreAdmin.Text = "PANNEAU ADMIN"
 table.insert(cadres, cadreAdmin)
 local texteAdminInfo = Instance.new("TextLabel")
@@ -9226,6 +9459,25 @@ UserInputServiceTel.InputBegan:Connect(function(entree, traite)
 	end
 end)
 -- fin v9
+
+-- ============================================================ v10 : nouvelles commandes du panneau Admin
+boutonAdminAction("Boost x2 (10 min)", "boost", 268, Color3.fromRGB(230, 130, 50))
+boutonAdminAction("Remplir mes usines", "usines", 324, Color3.fromRGB(120, 140, 160))
+boutonAdminAction("Bourse : cours +20 %", "bourse", 380, Color3.fromRGB(50, 120, 170))
+boutonAdminAction("10 cristaux dans le desert", "cristaux", 436, Color3.fromRGB(150, 100, 220))
+boutonAdminAction("Basculer jour / nuit", "cycle", 492, Color3.fromRGB(90, 90, 140))
+
+-- ============================================================ v10 : nouvelles villes et usines sur la mini-carte
+for _, pos in ipairs({
+	Vector3.new(180, 0, -163), Vector3.new(215, 0, -163), Vector3.new(250, 0, -163),
+	Vector3.new(-290, 60, -30), Vector3.new(-230, 60, -30), Vector3.new(-260, 60, 30),
+	Vector3.new(290, 100, -290), Vector3.new(350, 100, -290),
+	Vector3.new(290, 100, -350), Vector3.new(350, 100, -350),
+}) do
+	table.insert(POS_PARCELLES, pos)
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+-- fin v10
 ]]></ProtectedString>
       </Properties>
     </Item>

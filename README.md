@@ -1,4 +1,4 @@
-# Tycoon Investisseur v9 📱
+# Tycoon Investisseur v10 🏭
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,21 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v10 — Usines avancées, nouvelles villes et admin étendu 🏭
+
+- **🏭 2 usines avancées** avec production plus rentable :
+
+  | Usine | Prix | Article produit |
+  |-------|------|-----------------|
+  | Raffinerie (cuves, flamme) | 1,5M $ | 400 $/article |
+  | Usine high-tech (cube de verre, néons) | 3,5M $ | 800 $/article |
+
+  3 nouvelles parcelles d'usines dans le quartier Industriel (65–67). À 800 $/article × 60 articles = **48 000 $ par vente** (× niveau !).
+- **🌆 Ville Futura** (3 réincarnations) : ville flottante high-tech à l'ouest (y = 60) avec tours néon cyan, 2 villas premium + 1 terrain. Portail d'accès près du spawn.
+- **🚀 Colonia** (5 réincarnations) : cité spatiale au loin (y = 100) sous un dôme étoilé — tour dorée, résidences royales + 1 terrain. La ville ultime !
+- **👑 5 nouvelles commandes admin** (code `*Mmmmm@19Lllll@14`) : **Boost x2** (10 min), **Remplir mes usines** (60 articles chacune), **Bourse +20 %** (tous les cours montent), **10 cristaux** dans le désert, **Basculer jour/nuit**.
+- Mini-carte élargie avec les 10 nouvelles parcelles (usines + Futura + Colonia).
 
 ## Nouveautés v9 — Téléphone, entreprises, pêche et cristaux 📱
 

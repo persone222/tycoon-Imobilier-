@@ -1490,8 +1490,8 @@ fondCarte.Parent = cadreCarte
 arrondir(fondCarte, 8)
 
 -- bornes du monde : x dans [-260, 330], z dans [-160, 310]
-local carteMinX, carteMaxX = -260, 330
-local carteMinZ, carteMaxZ = -260, 310
+local carteMinX, carteMaxX = -320, 400
+local carteMinZ, carteMaxZ = -420, 330
 local function versCarte(x, z)
 	local u = (x - carteMinX) / (carteMaxX - carteMinX)
 	local v = (z - carteMinZ) / (carteMaxZ - carteMinZ)
@@ -2325,7 +2325,7 @@ end)
 local RemoteAdmin = remotes:WaitForChild("Admin")
 local boutonAdmin = creerBouton("Admin", UDim2.new(0, 12, 1, -448), Color3.fromRGB(180, 60, 60))
 boutonAdmin.Visible = false
-local cadreAdmin, titreAdmin = creerCadre(380, 300)
+local cadreAdmin, titreAdmin = creerCadre(380, 540)
 titreAdmin.Text = "PANNEAU ADMIN"
 table.insert(cadres, cadreAdmin)
 local texteAdminInfo = Instance.new("TextLabel")
@@ -2520,3 +2520,22 @@ UserInputServiceTel.InputBegan:Connect(function(entree, traite)
 	end
 end)
 -- fin v9
+
+-- ============================================================ v10 : nouvelles commandes du panneau Admin
+boutonAdminAction("Boost x2 (10 min)", "boost", 268, Color3.fromRGB(230, 130, 50))
+boutonAdminAction("Remplir mes usines", "usines", 324, Color3.fromRGB(120, 140, 160))
+boutonAdminAction("Bourse : cours +20 %", "bourse", 380, Color3.fromRGB(50, 120, 170))
+boutonAdminAction("10 cristaux dans le desert", "cristaux", 436, Color3.fromRGB(150, 100, 220))
+boutonAdminAction("Basculer jour / nuit", "cycle", 492, Color3.fromRGB(90, 90, 140))
+
+-- ============================================================ v10 : nouvelles villes et usines sur la mini-carte
+for _, pos in ipairs({
+	Vector3.new(180, 0, -163), Vector3.new(215, 0, -163), Vector3.new(250, 0, -163),
+	Vector3.new(-290, 60, -30), Vector3.new(-230, 60, -30), Vector3.new(-260, 60, 30),
+	Vector3.new(290, 100, -290), Vector3.new(350, 100, -290),
+	Vector3.new(290, 100, -350), Vector3.new(350, 100, -350),
+}) do
+	table.insert(POS_PARCELLES, pos)
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+-- fin v10
