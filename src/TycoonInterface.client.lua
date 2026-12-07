@@ -2188,3 +2188,203 @@ for _, pos in ipairs({
 	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
 end
 -- fin v7
+
+-- ============================================================ v8 : bourse immobiliere
+local RemoteBourse = remotes:WaitForChild("Bourse")
+local boutonBourse = creerBouton("Bourse", UDim2.new(1, -122, 1, -288), Color3.fromRGB(50, 120, 170))
+local cadreBourse, titreBourse = creerCadre(460, 420)
+titreBourse.Text = "BOURSE IMMOBILIERE"
+table.insert(cadres, cadreBourse)
+
+local listeBourse = Instance.new("ScrollingFrame")
+listeBourse.Size = UDim2.new(1, -30, 1, -110)
+listeBourse.Position = UDim2.new(0, 15, 0, 42)
+listeBourse.BackgroundTransparency = 1
+listeBourse.BorderSizePixel = 0
+listeBourse.ScrollBarThickness = 6
+listeBourse.CanvasSize = UDim2.new(0, 0, 0, 0)
+listeBourse.Parent = cadreBourse
+local dispositionBourse = Instance.new("UIListLayout")
+dispositionBourse.Padding = UDim.new(0, 6)
+dispositionBourse.Parent = listeBourse
+
+local texteBourseInfo = Instance.new("TextLabel")
+texteBourseInfo.Size = UDim2.new(1, -30, 0, 54)
+texteBourseInfo.Position = UDim2.new(0, 15, 1, -62)
+texteBourseInfo.BackgroundTransparency = 1
+texteBourseInfo.TextColor3 = Color3.fromRGB(200, 210, 230)
+texteBourseInfo.TextSize = 12
+texteBourseInfo.Font = Enum.Font.Gotham
+texteBourseInfo.TextWrapped = true
+texteBourseInfo.TextYAlignment = Enum.TextYAlignment.Top
+texteBourseInfo.Text = "Achete des actions des 10 quartiers : leur cours monte et descend avec le marche. Achetez bas, vendez haut !"
+texteBourseInfo.Parent = cadreBourse
+
+local boutonFermerBourse = Instance.new("TextButton")
+boutonFermerBourse.Size = UDim2.new(0, 90, 0, 28)
+boutonFermerBourse.Position = UDim2.new(1, -100, 0, 6)
+boutonFermerBourse.BackgroundColor3 = Color3.fromRGB(200, 70, 70)
+boutonFermerBourse.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonFermerBourse.TextSize = 13
+boutonFermerBourse.Font = Enum.Font.GothamBold
+boutonFermerBourse.Text = "Fermer"
+boutonFermerBourse.Parent = cadreBourse
+arrondir(boutonFermerBourse, 8)
+boutonFermerBourse.MouseButton1Click:Connect(function()
+	cadreBourse.Visible = false
+end)
+
+local function actionBourse(action, index)
+	local bon, reponse = pcall(function()
+		return RemoteBourse:InvokeServer(action, index, 10)
+	end)
+	if bon and reponse then
+		afficherNotification(reponse.message or "", reponse.ok)
+	end
+end
+
+local function rafraichirBourse()
+	local ok, resultat = pcall(function()
+		return RemoteBourse:InvokeServer("liste")
+	end)
+	if not ok or not resultat or not resultat.ok then
+		return
+	end
+	for _, enfant in ipairs(listeBourse:GetChildren()) do
+		if not enfant:IsA("UIListLayout") then
+			enfant:Destroy()
+		end
+	end
+	for index, ligne in ipairs(resultat.liste or {}) do
+		local rangee = Instance.new("Frame")
+		rangee.Size = UDim2.new(1, -10, 0, 46)
+		rangee.BackgroundColor3 = Color3.fromRGB(40, 45, 58)
+		rangee.BorderSizePixel = 0
+		rangee.LayoutOrder = index
+		rangee.Parent = listeBourse
+		arrondir(rangee, 8)
+		local etiquette = Instance.new("TextLabel")
+		etiquette.Size = UDim2.new(0.5, 0, 1, 0)
+		etiquette.Position = UDim2.new(0, 10, 0, 0)
+		etiquette.BackgroundTransparency = 1
+		etiquette.TextColor3 = Color3.fromRGB(235, 240, 250)
+		etiquette.TextSize = 12
+		etiquette.Font = Enum.Font.GothamBold
+		etiquette.TextXAlignment = Enum.TextXAlignment.Left
+		etiquette.TextWrapped = true
+		local fleche = (ligne.variation or 0) >= 0 and "+" or ""
+		etiquette.Text = ligne.nom .. "\n" .. formatMontant(ligne.prix) .. " $ (" .. fleche .. tostring(ligne.variation) .. " %)  x" .. tostring(ligne.actions or 0)
+		etiquette.Parent = rangee
+		local boutonAcheterB = Instance.new("TextButton")
+		boutonAcheterB.Size = UDim2.new(0, 84, 0, 30)
+		boutonAcheterB.Position = UDim2.new(1, -180, 0.5, -15)
+		boutonAcheterB.BackgroundColor3 = Color3.fromRGB(60, 170, 90)
+		boutonAcheterB.TextColor3 = Color3.fromRGB(255, 255, 255)
+		boutonAcheterB.TextSize = 12
+		boutonAcheterB.Font = Enum.Font.GothamBold
+		boutonAcheterB.Text = "Acheter 10"
+		boutonAcheterB.Parent = rangee
+		arrondir(boutonAcheterB, 8)
+		boutonAcheterB.MouseButton1Click:Connect(function()
+			actionBourse("acheter", index)
+			rafraichirBourse()
+		end)
+		local boutonVendreB = Instance.new("TextButton")
+		boutonVendreB.Size = UDim2.new(0, 84, 0, 30)
+		boutonVendreB.Position = UDim2.new(1, -90, 0.5, -15)
+		boutonVendreB.BackgroundColor3 = Color3.fromRGB(200, 130, 50)
+		boutonVendreB.TextColor3 = Color3.fromRGB(255, 255, 255)
+		boutonVendreB.TextSize = 12
+		boutonVendreB.Font = Enum.Font.GothamBold
+		boutonVendreB.Text = "Vendre 10"
+		boutonVendreB.Parent = rangee
+		arrondir(boutonVendreB, 8)
+		boutonVendreB.MouseButton1Click:Connect(function()
+			actionBourse("vendre", index)
+			rafraichirBourse()
+		end)
+	end
+	listeBourse.CanvasSize = UDim2.new(0, 0, 0, #(resultat.liste or {}) * 52 + 10)
+end
+
+boutonBourse.MouseButton1Click:Connect(function()
+	basculer(cadreBourse)
+	rafraichirBourse()
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(10)
+		if cadreBourse.Visible then
+			rafraichirBourse()
+		end
+	end
+end)
+
+-- ============================================================ v8 : panneau Admin (code secret)
+local RemoteAdmin = remotes:WaitForChild("Admin")
+local boutonAdmin = creerBouton("Admin", UDim2.new(0, 12, 1, -448), Color3.fromRGB(180, 60, 60))
+boutonAdmin.Visible = false
+local cadreAdmin, titreAdmin = creerCadre(380, 300)
+titreAdmin.Text = "PANNEAU ADMIN"
+table.insert(cadres, cadreAdmin)
+local texteAdminInfo = Instance.new("TextLabel")
+texteAdminInfo.Size = UDim2.new(1, -36, 0, 40)
+texteAdminInfo.Position = UDim2.new(0, 18, 0, 40)
+texteAdminInfo.BackgroundTransparency = 1
+texteAdminInfo.TextColor3 = Color3.fromRGB(255, 150, 150)
+texteAdminInfo.TextSize = 13
+texteAdminInfo.Font = Enum.Font.Gotham
+texteAdminInfo.TextWrapped = true
+texteAdminInfo.Text = "Pouvoirs speciaux actifs !"
+texteAdminInfo.Parent = cadreAdmin
+local function boutonAdminAction(texte, action, posY, couleur)
+	local boutonA = Instance.new("TextButton")
+	boutonA.Size = UDim2.new(1, -60, 0, 44)
+	boutonA.Position = UDim2.new(0.5, 0, 0, posY)
+	boutonA.AnchorPoint = Vector2.new(0.5, 0)
+	boutonA.BackgroundColor3 = couleur
+	boutonA.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boutonA.TextSize = 14
+	boutonA.Font = Enum.Font.GothamBold
+	boutonA.Text = texte
+	boutonA.Parent = cadreAdmin
+	arrondir(boutonA, 10)
+	boutonA.MouseButton1Click:Connect(function()
+		local bon, reponse = pcall(function()
+			return RemoteAdmin:InvokeServer(action)
+		end)
+		if bon and reponse then
+			afficherNotification(reponse.message or "", reponse.ok)
+		end
+	end)
+end
+boutonAdminAction("+100 000 000 $", "argent", 100, Color3.fromRGB(60, 170, 90))
+boutonAdminAction("+1 reincarnation", "reincarnation", 156, Color3.fromRGB(170, 90, 220))
+boutonAdminAction("Fete dans toute la ville", "fete", 212, Color3.fromRGB(220, 140, 50))
+
+joueur:GetAttributeChangedSignal("Admin"):Connect(function()
+	local actif = joueur:GetAttribute("Admin") == true
+	boutonAdmin.Visible = actif
+	if actif then
+		afficherNotification("ADMIN : panneau debloque !", true)
+	end
+end)
+if joueur:GetAttribute("Admin") == true then
+	boutonAdmin.Visible = true
+end
+boutonAdmin.MouseButton1Click:Connect(function()
+	basculer(cadreAdmin)
+end)
+
+-- ============================================================ v8 : nouveaux quartiers sur la mini-carte
+for _, pos in ipairs({
+	Vector3.new(180, 0, -215), Vector3.new(215, 0, -215), Vector3.new(250, 0, -215),
+	Vector3.new(180, 0, -180), Vector3.new(215, 0, -180), Vector3.new(250, 0, -180),
+	Vector3.new(180, 0, 180), Vector3.new(215, 0, 180), Vector3.new(250, 0, 180),
+	Vector3.new(180, 0, 225), Vector3.new(215, 0, 225), Vector3.new(250, 0, 225),
+}) do
+	table.insert(POS_PARCELLES, pos)
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+-- fin v8

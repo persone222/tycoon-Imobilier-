@@ -1,4 +1,4 @@
-# Tycoon Investisseur v7 🎡
+# Tycoon Investisseur v8 🏦
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,25 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v8 — Bourse, saisons, taxi aérien, hôtels, industrie et aéroport 🏦
+
+- **🏦 Bourse immobilière** : nouveau bouton **Bourse** — achète/vend des actions des **10 quartiers** (Populaire, Affaires, Premium, Gratte-ciel, Culturel, Commerce, Village, Loisirs, Industriel, Aéroport). Les cours changent toutes les 10 s avec le marché : achète bas, vend haut ! Portefeuille sauvegardé.
+- **🏆 Saisons complètes** : Hiver (+8 %), Printemps (+5 %), Été (+12 %), Automne (+6 %) — décor changeant (bonhommes de neige, fleurs, parasols, feuilles), panneau de saison à l'entrée, et un **événement de saison toutes les 4 min** : Pluie de fleurs (+15 %), Vague de chaleur (+25 %), Nuit d'Halloween (citrouilles à 15 000 $), Marché de Noël (cadeaux à 12 000 $).
+- **🚁 Taxi aérien** : 4 héliports (Centre-ville, Plateau Est, Île de Luxe, Quartier des Loisirs) — 500 $ le vol instantané vers l'arrêt suivant.
+- **🏢 Hôtels avec clients PNJ** : toutes les 15 s, des clients marchent jusqu'à tes Hôtels, prennent une chambre et **paient 150 $ × niveau** directement dans ta poche.
+- **🏢 2 nouveaux quartiers (10 au total !)** :
+
+  | Quartier | Emplacement | Parcelles |
+  |----------|-------------|-----------|
+  | Industriel (nord-est) | usines + entrepôts + terrain | 53–58 |
+  | Aéroport (sud-est) | hangar, tour, concession + 3 terrains | 59–64 |
+
+- **4 nouveaux bâtiments** : Entrepôt (40k/1 500), **Hangar d'avion** (600k/5 000), Tour de contrôle (300k/3 000), **Concession de voitures** (200k/4 000).
+- **🏭 Usines qui produisent** : chaque Usine ou Entrepôt produit **+1 article toutes les 8 s** (max 60). Appuie sur **R** devant pour **vendre la production** (150 $ × articles × niveau) !
+- **✈️ Hangar → Boutique d'avion** : achète un Hangar d'avion et une **boutique d'avion apparaît automatiquement** à côté — un client y achète un avion toutes les 4 min (**+100 000 $**).
+- **🔧 Décor unique par quartier** : jardinet fleuri (Populaire), bannière bleue (Affaires), fontaine (Premium), parvis doré (Gratte-ciel), statue (Culturel), totem promo (Commerce), puits (Village), ballon de plage (Loisirs), fûts (Industriel), radar (Aéroport).
+- **👑 Code admin secret** : entre `*Mmmmm@19Lllll@14` dans le panneau Codes → panneau Admin avec **+100 000 000 $**, **+1 réincarnation**, **fête dans toute la ville**, et accès aux zones sans réincarnation.
 
 ## Nouveautés v7 — Contrats, quartier des Loisirs et Grande Roue 🎡
 

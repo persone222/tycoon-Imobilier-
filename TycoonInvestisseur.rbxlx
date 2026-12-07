@@ -26,7 +26,7 @@
       <Properties>
         <string name="Name">ReplicatedStorage</string>
       </Properties>
-    <Item class="Folder" referent="RBX16">
+    <Item class="Folder" referent="RBX17">
       <Properties>
         <string name="Name">TycoonRemotes</string>
 
@@ -115,13 +115,19 @@
 
       </Properties>
     </Item>
+    <Item class="RemoteFunction" referent="RBX16">
+      <Properties>
+        <string name="Name">Bourse</string>
+
+      </Properties>
+    </Item>
     </Item>
     </Item>
     <Item class="ServerScriptService" referent="RBXSSS">
       <Properties>
         <string name="Name">ServerScriptService</string>
       </Properties>
-    <Item class="Script" referent="RBX17">
+    <Item class="Script" referent="RBX18">
       <Properties>
         <string name="Name">TycoonServeur</string>
         <bool name="Disabled">false</bool>
@@ -147,6 +153,8 @@ local RemoteProgression = remotes:WaitForChild("Progression")
 local RemotePersonnaliser = remotes:WaitForChild("Personnaliser")
 local RemoteEffet = remotes:WaitForChild("Effet")
 local RemoteConstruire = remotes:WaitForChild("Construire")
+local RemoteBourse = remotes:WaitForChild("Bourse")
+local RemoteAdmin = remotes:WaitForChild("Admin")
 local BadgeService = game:GetService("BadgeService")
 local TextService = game:GetService("TextService")
 
@@ -203,6 +211,11 @@ local TYPES_BATIMENTS = {
 	{nom = "Zoo", prix = 1800000, revenu = 8000, couleur = Color3.fromRGB(160, 200, 120), largeur = 20, profondeur = 18, hauteur = 8},
 	{nom = "Aquaparc", prix = 2500000, revenu = 10000, couleur = Color3.fromRGB(90, 190, 230), largeur = 20, profondeur = 18, hauteur = 12},
 	{nom = "Centre spatial", prix = 5000000, revenu = 15000, couleur = Color3.fromRGB(230, 230, 240), largeur = 20, profondeur = 20, hauteur = 18},
+	-- v8 : industrie et aviation (indices 30 a 33)
+	{nom = "Entrepot", prix = 40000, revenu = 1500, couleur = Color3.fromRGB(150, 140, 130), largeur = 18, profondeur = 14, hauteur = 10, production = true},
+	{nom = "Hangar d'avion", prix = 600000, revenu = 5000, couleur = Color3.fromRGB(185, 190, 200), largeur = 22, profondeur = 18, hauteur = 14},
+	{nom = "Tour de controle", prix = 300000, revenu = 3000, couleur = Color3.fromRGB(210, 210, 220), largeur = 12, profondeur = 12, hauteur = 22},
+	{nom = "Concession de voitures", prix = 200000, revenu = 4000, couleur = Color3.fromRGB(230, 180, 60), largeur = 18, profondeur = 16, hauteur = 8},
 }
 
 local SPECIALES = {
@@ -259,6 +272,9 @@ local lancerUrgence
 -- Declarations anticipees v6 (assignees en fin de script)
 local creerTerrainVide
 local ouvrirMenuConstruire
+-- Declarations anticipees v8 (assignees en fin de script)
+local creerPromptVente
+local creerBoutiqueAvion
 -- Declaration anticipee v7 (assignee en fin de script)
 local avancerContrat
 local PETS, MONTURES, TENUES, STYLES_VOITURE, TROPHEES, TITRES, PALIERS_RICHESSE
@@ -352,6 +368,11 @@ local function usineVoisine(donnees)
 	return false
 end
 
+-- v8 : statut admin (obtenu avec le code secret)
+local function isAdmin(joueur)
+	return joueur:GetAttribute("Admin") == true
+end
+
 local function multiplicateurRevenu(donnees)
 	local mult = 1
 	local proprietaire = donnees.proprietaire
@@ -442,6 +463,13 @@ local function multiplicateurRevenu(donnees)
 	-- v7 : grande roue financee par la communaute, bonus global de loyer
 	if etatMonde.grandeRoue and etatMonde.grandeRoue.terminee then
 		mult = mult * 1.10
+	end
+	-- v8 : bonus de saison et evenement de saison en cours
+	if etatMonde.saison then
+		mult = mult * (1 + (etatMonde.saison.bonus or 0))
+	end
+	if etatMonde.evenementSaison and os.clock() < etatMonde.evenementSaison.expire then
+		mult = mult * etatMonde.evenementSaison.mult
 	end
 	return mult
 end
@@ -620,6 +648,35 @@ local function jouerConstruction(donnees, phases)
 end
 
 -- ============================================================ v5 : vraie forme des batiments
+-- v8 : district d'une parcelle (pour la decoration signature et la bourse)
+local function quartiersParIndex(index)
+	if not index then
+		return nil
+	end
+	if index <= 6 then
+		return "Populaire"
+	elseif index <= 12 then
+		return "Affaires"
+	elseif index <= 18 then
+		return "Premium"
+	elseif index <= 24 then
+		return "Gratte-ciel"
+	elseif index >= 38 and index <= 40 then
+		return "Culturel"
+	elseif index >= 41 and index <= 43 then
+		return "Commerce"
+	elseif index >= 44 and index <= 46 then
+		return "Village"
+	elseif index >= 47 and index <= 52 then
+		return "Loisirs"
+	elseif index >= 53 and index <= 58 then
+		return "Industriel"
+	elseif index >= 59 and index <= 64 then
+		return "Aeroport"
+	end
+	return nil
+end
+
 local function decorerBatiment(donnees, modele, t, pos, hauteur, largeur, profondeur)
 	local typeI = donnees.typeIndex
 	if not typeI then
@@ -824,6 +881,32 @@ local function decorerBatiment(donnees, modele, t, pos, hauteur, largeur, profon
 		partie("Fuselage", Vector3.new(0.8, 3, 0.8), CFrame.new(base + Vector3.new(0, 1.5, -profondeur / 3)), Color3.fromRGB(255, 160, 60), Enum.Material.Neon)
 		partie("TourLancement", Vector3.new(1.6, hauteur * 1.3, 1.6), CFrame.new(base + Vector3.new(largeur / 3, hauteur * 0.65, -profondeur / 3)), Color3.fromRGB(190, 60, 50), Enum.Material.Metal)
 		partie("Rampe", Vector3.new(largeur * 0.6, 0.6, 6), CFrame.new(base + Vector3.new(0, 0.3, profondeur / 2 + 3)), Color3.fromRGB(120, 120, 130), Enum.Material.Concrete)
+	elseif typeI == 30 then
+		-- v8 Entrepot : quai de chargement et caisses
+		partie("QuaiChargement", Vector3.new(largeur * 0.6, 1.2, 4), CFrame.new(facade + Vector3.new(0, 0.6, 2)), Color3.fromRGB(120, 120, 128), Enum.Material.Concrete)
+		partie("PorteEntrepot", Vector3.new(largeur * 0.55, 5, 0.4), CFrame.new(facade + Vector3.new(0, 2.5, 0.2)), Color3.fromRGB(200, 160, 60), Enum.Material.Metal)
+		for i = 0, 2 do
+			partie("Caisse" .. i, Vector3.new(2, 2, 2), CFrame.new(base + Vector3.new(-largeur / 3 + i * 2.5, 1, profondeur / 2 + 3)), Color3.fromRGB(180, 140, 90), Enum.Material.Wood)
+		end
+	elseif typeI == 31 then
+		-- v8 Hangar d'avion : porte arquee + avion stationne devant
+		partie("PorteHangar", Vector3.new(largeur * 0.8, hauteur * 0.7, 0.5), CFrame.new(facade + Vector3.new(0, hauteur * 0.35, 0.25)), Color3.fromRGB(140, 150, 165), Enum.Material.Metal)
+		partie("FuselageAvion", Vector3.new(2.4, 2.4, 10), CFrame.new(base + Vector3.new(0, 2.2, profondeur / 2 + 6)), Color3.fromRGB(240, 240, 250), Enum.Material.SmoothPlastic)
+		partie("AileAvion", Vector3.new(12, 0.4, 2.6), CFrame.new(base + Vector3.new(0, 2.2, profondeur / 2 + 6)), Color3.fromRGB(240, 240, 250), Enum.Material.SmoothPlastic)
+		partie("QueueAvion", Vector3.new(0.4, 2.6, 2), CFrame.new(base + Vector3.new(0, 3.8, profondeur / 2 + 10.5)), Color3.fromRGB(220, 80, 80), Enum.Material.SmoothPlastic)
+	elseif typeI == 32 then
+		-- v8 Tour de controle : cabine vitree au sommet + radar
+		partie("CabineControle", Vector3.new(largeur * 1.2, 4, profondeur * 1.2), CFrame.new(base + Vector3.new(0, hauteur + 2, 0)), Color3.fromRGB(140, 200, 250), Enum.Material.Glass)
+		partie("ToitControle", Vector3.new(largeur * 1.4, 0.6, profondeur * 1.4), CFrame.new(base + Vector3.new(0, hauteur + 4.3, 0)), Color3.fromRGB(90, 90, 100), Enum.Material.Metal)
+		partie("MastRadar", Vector3.new(0.4, 3, 0.4), CFrame.new(base + Vector3.new(0, hauteur + 6, 0)), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
+		partie("Radar", Vector3.new(3.4, 0.5, 1.6), CFrame.new(base + Vector3.new(0, hauteur + 7.2, 0)), Color3.fromRGB(240, 240, 250), Enum.Material.Metal)
+	elseif typeI == 33 then
+		-- v8 Concession : vitrine + deux voitures exposees
+		partie("VitrineConcession", Vector3.new(largeur * 0.85, hauteur * 0.6, 0.3), CFrame.new(facade + Vector3.new(0, hauteur * 0.35, 0.15)), fenetre, Enum.Material.Glass)
+		partie("BandeauConcession", Vector3.new(largeur * 0.85, 1.4, 0.3), CFrame.new(facade + Vector3.new(0, hauteur - 1, 0.15)), Color3.fromRGB(255, 210, 80), Enum.Material.Neon)
+		for i = -1, 1, 2 do
+			partie("VoitureExpo" .. i, Vector3.new(4.4, 1.4, 8), CFrame.new(base + Vector3.new(i * 5, 0.9, profondeur / 2 + 5)), i == 1 and Color3.fromRGB(220, 60, 60) or Color3.fromRGB(60, 120, 220), Enum.Material.SmoothPlastic)
+		end
 	elseif typeI >= 14 then
 		-- Batiments de luxe : colonnes dorees + boule doree au sommet
 		for dx = -1, 1, 2 do
@@ -832,6 +915,44 @@ local function decorerBatiment(donnees, modele, t, pos, hauteur, largeur, profon
 			end
 		end
 		partie("BouleDoree", Vector3.new(3, 3, 3), CFrame.new(base + Vector3.new(0, hauteur + 2, 0)), Color3.fromRGB(255, 215, 90), Enum.Material.Neon)
+	end
+	-- v8 : decoration signature propre a chaque quartier
+	local quartierDecor = quartiersParIndex(donnees.index)
+	if quartierDecor == "Populaire" then
+		-- jardinet fleuri devant chaque maison
+		partie("Jardinet", Vector3.new(4, 0.4, 3), CFrame.new(base + Vector3.new(largeur / 2 + 3, 0.2, profondeur / 2 + 2)), Color3.fromRGB(100, 160, 80), Enum.Material.Grass)
+		local couleursFleurs = {Color3.fromRGB(240, 100, 140), Color3.fromRGB(250, 220, 90), Color3.fromRGB(150, 120, 240)}
+		for i = 1, 3 do
+			partie("FleurJardinet" .. i, Vector3.new(0.8, 0.8, 0.8), CFrame.new(base + Vector3.new(largeur / 2 + 2 + i, 0.8, profondeur / 2 + 1.5 + (i % 2))), couleursFleurs[i])
+		end
+	elseif quartierDecor == "Affaires" then
+		-- mat avec banniere bleu acier
+		partie("MatBanniere", Vector3.new(0.3, 8, 0.3), CFrame.new(base + Vector3.new(largeur / 2 + 2, 4, -profondeur / 2 + 1)), Color3.fromRGB(150, 150, 160), Enum.Material.Metal)
+		partie("BanniereAffaires", Vector3.new(0.2, 2, 3), CFrame.new(base + Vector3.new(largeur / 2 + 2, 7, -profondeur / 2 + 2.5)), Color3.fromRGB(70, 130, 200), Enum.Material.Fabric)
+	elseif quartierDecor == "Premium" then
+		-- fontaine en marbre
+		partie("BassinFontaine", Vector3.new(5, 1, 5), CFrame.new(base + Vector3.new(largeur / 2 + 4, 0.5, 0)), Color3.fromRGB(190, 190, 200), Enum.Material.Marble)
+		partie("JetFontaine", Vector3.new(1.2, 3, 1.2), CFrame.new(base + Vector3.new(largeur / 2 + 4, 2, 0)), Color3.fromRGB(130, 200, 250), Enum.Material.Glass)
+	elseif quartierDecor == "Gratte-ciel" then
+		-- parvis dore avec mat dore
+		partie("ParvisDore", Vector3.new(6, 0.3, 6), CFrame.new(base + Vector3.new(largeur / 2 + 4, 0.15, 0)), Color3.fromRGB(230, 200, 120), Enum.Material.Marble)
+		partie("MatDore", Vector3.new(0.3, 9, 0.3), CFrame.new(base + Vector3.new(largeur / 2 + 4, 4.8, 0)), Color3.fromRGB(255, 215, 90), Enum.Material.Metal)
+	elseif quartierDecor == "Culturel" then
+		-- statue sur piedestal
+		partie("Piedestal", Vector3.new(2.4, 2.4, 2.4), CFrame.new(base + Vector3.new(largeur / 2 + 3, 1.2, 0)), Color3.fromRGB(230, 225, 210), Enum.Material.Marble)
+		partie("Statue", Vector3.new(1.6, 2.4, 1.6), CFrame.new(base + Vector3.new(largeur / 2 + 3, 3.6, 0)), Color3.fromRGB(200, 190, 170), Enum.Material.Marble)
+	elseif quartierDecor == "Commerce" then
+		-- totem promo orange
+		partie("TotemPromo", Vector3.new(3, 5, 0.4), CFrame.new(base + Vector3.new(largeur / 2 + 3, 2.5, profondeur / 2 + 2)), Color3.fromRGB(250, 140, 50))
+		partie("TxtPromo", Vector3.new(2.4, 1.2, 0.3), CFrame.new(base + Vector3.new(largeur / 2 + 3, 3.5, profondeur / 2 + 2.1)), Color3.fromRGB(255, 255, 255), Enum.Material.Neon)
+	elseif quartierDecor == "Village" then
+		-- petit puits en pierre avec toit
+		partie("Puits", Vector3.new(2.6, 2, 2.6), CFrame.new(base + Vector3.new(largeur / 2 + 3, 1, 0)), Color3.fromRGB(150, 150, 155), Enum.Material.Slate)
+		wedge("ToitPuits", Vector3.new(3.2, 1.4, 3.2), CFrame.new(base + Vector3.new(largeur / 2 + 3, 2.7, 0)) * CFrame.Angles(0, math.rad(180), 0), Color3.fromRGB(160, 90, 60), Enum.Material.Wood)
+	elseif quartierDecor == "Loisirs" then
+		-- ballon de plage geant
+		partie("BallonPlage", Vector3.new(3, 3, 3), CFrame.new(base + Vector3.new(largeur / 2 + 3, 1.5, 0)), Color3.fromRGB(250, 120, 120))
+		partie("BallonRaye", Vector3.new(3.05, 1, 3.05), CFrame.new(base + Vector3.new(largeur / 2 + 3, 1.5, 0)), Color3.fromRGB(250, 240, 240))
 	end
 end
 
@@ -1428,6 +1549,16 @@ local function libererParcelle(donnees)
 		donnees.lotDecor:Destroy()
 		donnees.lotDecor = nil
 	end
+	-- v8 : efface la boutique d'avion et le prompt de production
+	if donnees.boutiqueAvion then
+		donnees.boutiqueAvion:Destroy()
+		donnees.boutiqueAvion = nil
+	end
+	if donnees.promptVente then
+		donnees.promptVente:Destroy()
+		donnees.promptVente = nil
+	end
+	donnees.stock = 0
 	if donnees.boutiques then
 		for _, boutique in ipairs(donnees.boutiques) do
 			boutique.etat = "libre"
@@ -1455,13 +1586,13 @@ local function acheter(joueur, donnees)
 		notifier(joueur, "Cette parcelle est actuellement aux encheres !", false)
 		return
 	end
-	-- v4 : l'ile de luxe se debloque apres une reincarnation
-	if donnees.villeLuxe and (d.reincarnations or 0) < 1 then
+	-- v4 : l'ile de luxe se debloque apres une reincarnation (sauf admin)
+	if donnees.villeLuxe and (d.reincarnations or 0) < 1 and not isAdmin(joueur) then
 		notifier(joueur, "L'ile de luxe se debloque apres ta premiere REINCARNATION !", false)
 		return
 	end
-	-- v4 : la cite flottante demande deux reincarnations
-	if donnees.villeFlottante and (d.reincarnations or 0) < 2 then
+	-- v4 : la cite flottante demande deux reincarnations (sauf admin)
+	if donnees.villeFlottante and (d.reincarnations or 0) < 2 and not isAdmin(joueur) then
 		notifier(joueur, "La cite flottante se debloque apres ta DEUXIEME reincarnation !", false)
 		return
 	end
@@ -1491,6 +1622,13 @@ local function acheter(joueur, donnees)
 	else
 		creerBatiment(donnees)
 		jouerConstruction(donnees, TYPES_BATIMENTS[donnees.typeIndex].phases == true)
+		-- v8 : usines/entrepots produisent des articles, le hangar offre une boutique d'avion
+		if donnees.typeIndex == 9 or donnees.typeIndex == 30 then
+			creerPromptVente(donnees)
+		end
+		if donnees.typeIndex == 31 then
+			creerBoutiqueAvion(donnees)
+		end
 		if donnees.typeIndex == 9 then
 			for _, voisin in ipairs({donnees.index - 1, donnees.index + 1, donnees.index - 6, donnees.index + 6}) do
 				local p = parcelles[voisin]
@@ -2449,6 +2587,13 @@ local function restaurerParcelles(joueur, parcellesSauvegardees)
 				donnees.investi = info.i or TYPES_BATIMENTS[info.t].prix
 				donnees.loyer = 0
 				creerBatiment(donnees)
+				-- v8 : production et boutique d'avion restorees
+				if donnees.typeIndex == 9 or donnees.typeIndex == 30 then
+					creerPromptVente(donnees)
+				end
+				if donnees.typeIndex == 31 then
+					creerBoutiqueAvion(donnees)
+				end
 				appliquerEtats(donnees)
 				majPanneau(donnees)
 			end
@@ -2474,7 +2619,9 @@ local function chargerJoueur(joueur)
 		-- v5 : tutoriel de depart
 		tutoriel = {etape = 0, fait = false},
 		-- v7 : contrats immobiliers
-		contrats = {numero = 0, progression = 0, fini = false, reclame = false, termine = false}}
+		contrats = {numero = 0, progression = 0, fini = false, reclame = false, termine = false},
+		-- v8 : portefeuille de la bourse immobiliere
+		bourse = {}}
 
 	if magasin then
 		local ok, resultat = pcall(function()
@@ -2495,6 +2642,8 @@ local function chargerJoueur(joueur)
 			donnees.tutoriel = resultat.tutoriel or {etape = 0, fait = false}
 			-- v7 : contrats immobiliers
 			donnees.contrats = resultat.contrats or {numero = 0, progression = 0, fini = false, reclame = false, termine = false}
+			-- v8 : portefeuille de la bourse
+			donnees.bourse = resultat.bourse or {}
 			donnees.sauvegarde = resultat
 		end
 	end
@@ -2609,6 +2758,8 @@ local function sauvegarder(joueur)
 			tutoriel = d.tutoriel or {etape = 0, fait = false},
 			-- v7 : contrats immobiliers
 			contrats = d.contrats or {numero = 0, progression = 0, fini = false, reclame = false, termine = false},
+			-- v8 : portefeuille de la bourse
+			bourse = d.bourse or {},
 		})
 	end)
 	if magasinClassement then
@@ -2690,6 +2841,20 @@ RemoteVerifierCode.OnServerInvoke = function(joueur, codeSaisi)
 			definirArgent(joueur, d.argent + c.montant)
 			return {ok = true, message = "Code valide : +" .. formatMontant(c.montant) .. " $ !"}
 		end
+	end
+	-- v8 : code admin secret (respecte les majuscules/minuscules de la saisie brute)
+	local saisieBrute = tostring(codeSaisi or ""):gsub("%s+", "")
+	if saisieBrute == "*Mmmmm@19Lllll@14" or code == "*MMMMM@19LLLLL@14" then
+		if not isAdmin(joueur) then
+			joueur:SetAttribute("Admin", true)
+			notifier(joueur, "CODE ADMIN ACTIF ! Le panneau Admin apparait a gauche.", true)
+			if enregistrerJournal then
+				enregistrerJournal(joueur, "Code admin active")
+			end
+		else
+			notifier(joueur, "Ton code admin est deja actif !", true)
+		end
+		return {ok = true, message = "Bienvenue, admin !"}
 	end
 	return {ok = false, message = "Code invalide ou expire."}
 end
@@ -5569,6 +5734,612 @@ task.spawn(function()
 	end
 end)
 -- fin v7
+
+-- ============================================================ v8 : quartiers Industriel et Aeroport
+-- Quartier Industriel (nord-est) : usines et entrepots qui produisent des articles a vendre
+local plateauIndustriel = creerPartie(Vector3.new(130, 2, 90), Vector3.new(215, -0.5, -200), Color3.fromRGB(125, 120, 115), Enum.Material.Concrete)
+plateauIndustriel.Name = "PlateauIndustriel"
+creerPartie(Vector3.new(16, 0.2, 12), Vector3.new(145, 0.2, -200), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+creerParcelleAvancee(53, Vector3.new(180, 0, -215), {typeIndex = 9, socleCouleur = Color3.fromRGB(140, 135, 130)})
+creerParcelleAvancee(54, Vector3.new(215, 0, -215), {typeIndex = 9, socleCouleur = Color3.fromRGB(140, 135, 130)})
+creerParcelleAvancee(55, Vector3.new(250, 0, -215), {typeIndex = 30, socleCouleur = Color3.fromRGB(140, 135, 130)})
+creerParcelleAvancee(56, Vector3.new(180, 0, -180), {typeIndex = 9, socleCouleur = Color3.fromRGB(140, 135, 130)})
+creerParcelleAvancee(57, Vector3.new(215, 0, -180), {typeIndex = 19, socleCouleur = Color3.fromRGB(140, 135, 130)})
+creerParcelleAvancee(58, Vector3.new(250, 0, -180), {typeIndex = 30, socleCouleur = Color3.fromRGB(140, 135, 130)})
+
+-- Quartier de l'Aeroport (sud-est) : hangar, tour de controle, concession de voitures
+local plateauAeroport = creerPartie(Vector3.new(130, 2, 90), Vector3.new(215, -0.5, 200), Color3.fromRGB(150, 150, 160), Enum.Material.Concrete)
+plateauAeroport.Name = "PlateauAeroport"
+creerPartie(Vector3.new(130, 0.2, 10), Vector3.new(215, 0.2, 152), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+creerParcelleAvancee(59, Vector3.new(180, 0, 180), {typeIndex = 31, socleCouleur = Color3.fromRGB(170, 170, 180)})
+creerParcelleAvancee(60, Vector3.new(215, 0, 180), {typeIndex = 32, socleCouleur = Color3.fromRGB(170, 170, 180)})
+creerParcelleAvancee(61, Vector3.new(250, 0, 180), {typeIndex = 19, socleCouleur = Color3.fromRGB(170, 170, 180)})
+creerParcelleAvancee(62, Vector3.new(180, 0, 225), {typeIndex = 33, socleCouleur = Color3.fromRGB(170, 170, 180)})
+creerParcelleAvancee(63, Vector3.new(215, 0, 225), {typeIndex = 19, socleCouleur = Color3.fromRGB(170, 170, 180)})
+creerParcelleAvancee(64, Vector3.new(250, 0, 225), {typeIndex = 19, socleCouleur = Color3.fromRGB(170, 170, 180)})
+
+-- panneaux des deux nouveaux quartiers
+for _, infoP in ipairs({
+	{x = 150, z = -230, texte = "QUARTIER INDUSTRIEL\nUsines et entrepots : produisez et vendez !", couleur = Color3.fromRGB(250, 160, 60)},
+	{x = 150, z = 230, texte = "QUARTIER DE L'AEROPORT\nHangar, tour de controle, concession", couleur = Color3.fromRGB(120, 190, 250)},
+}) do
+	local poteauV8 = Instance.new("Part")
+	poteauV8.Anchored = true
+	poteauV8.Size = Vector3.new(1, 12, 1)
+	poteauV8.Color = Color3.fromRGB(60, 60, 65)
+	poteauV8.Material = Enum.Material.Metal
+	poteauV8.CFrame = CFrame.new(infoP.x, 6, infoP.z)
+	poteauV8.Parent = ville
+	local panneauV8 = Instance.new("BillboardGui")
+	panneauV8.Size = UDim2.new(0, 280, 0, 80)
+	panneauV8.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
+	panneauV8.MaxDistance = 250
+	panneauV8.AlwaysOnTop = false
+	panneauV8.Adornee = poteauV8
+	panneauV8.Parent = poteauV8
+	local etiquetteV8 = Instance.new("TextLabel")
+	etiquetteV8.Size = UDim2.new(1, 0, 1, 0)
+	etiquetteV8.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	etiquetteV8.BackgroundTransparency = 0.15
+	etiquetteV8.TextColor3 = infoP.couleur
+	etiquetteV8.TextSize = 15
+	etiquetteV8.Font = Enum.Font.GothamBold
+	etiquetteV8.TextWrapped = true
+	etiquetteV8.Text = infoP.texte
+	etiquetteV8.Parent = panneauV8
+end
+
+-- ============================================================ v8 : production des usines et entrepots (produire puis vendre)
+local PRIX_ARTICLE = 150
+
+function creerPromptVente(donnees)
+	if donnees.promptVente then
+		donnees.promptVente:Destroy()
+		donnees.promptVente = nil
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "PromptVente"
+	prompt.ObjectText = "Production"
+	prompt.ActionText = "Vendre la production (0 article)"
+	prompt.KeyboardKeyCode = Enum.KeyCode.R
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = donnees.socle
+	prompt.Triggered:Connect(function(joueur)
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return
+		end
+		if donnees.etat ~= "possede" or (donnees.proprietaire ~= joueur and donnees.coproprietaire ~= joueur) then
+			notifier(joueur, "Cette usine n'est pas a toi !", false)
+			return
+		end
+		local stock = donnees.stock or 0
+		if stock < 1 then
+			notifier(joueur, "La production n'est pas prete, attends un peu !", false)
+			return
+		end
+		local gain = stock * PRIX_ARTICLE * (donnees.niveau or 1)
+		donnees.stock = 0
+		definirArgent(joueur, d.argent + gain)
+		prompt.ActionText = "Vendre la production (0 article)"
+		notifier(joueur, "Production vendue : " .. stock .. " articles pour " .. formatMontant(gain) .. " $ !", true)
+		d.stats = d.stats or {}
+		d.stats.totalCollecte = (d.stats.totalCollecte or 0) + gain
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Vente de production : +" .. formatMontant(gain) .. " $")
+		end
+		if gagnerXP then
+			gagnerXP(joueur, 10)
+		end
+		if verifierTrophees then
+			verifierTrophees(joueur)
+		end
+	end)
+	donnees.promptVente = prompt
+end
+
+-- boucle de production : +1 article toutes les 8 s par usine/entrepot (max 60)
+task.spawn(function()
+	while true do
+		task.wait(8)
+		for _, donnees in ipairs(parcelles) do
+			if donnees.etat == "possede" and donnees.proprietaire and (donnees.typeIndex == 9 or donnees.typeIndex == 30) then
+				donnees.stock = math.min((donnees.stock or 0) + 1, 60)
+				if donnees.promptVente then
+					donnees.promptVente.ActionText = "Vendre la production (" .. donnees.stock .. " articles - " .. formatMontant(donnees.stock * PRIX_ARTICLE * (donnees.niveau or 1)) .. " $)"
+				end
+			end
+		end
+	end
+end)
+
+-- prompt de vente sur les usines deja construites au demarrage
+for _, donnees in ipairs(parcelles) do
+	if donnees.etat == "possede" and (donnees.typeIndex == 9 or donnees.typeIndex == 30) then
+		creerPromptVente(donnees)
+	end
+end
+
+-- ============================================================ v8 : le hangar offre une boutique d'avion (vente automatique)
+function creerBoutiqueAvion(donnees)
+	if donnees.boutiqueAvion then
+		donnees.boutiqueAvion:Destroy()
+		donnees.boutiqueAvion = nil
+	end
+	local modele = Instance.new("Model")
+	modele.Name = "BoutiqueAvion_" .. tostring(donnees.index)
+	local pos = donnees.position
+	-- petit magasin devant le hangar
+	local magasinPart = Instance.new("Part")
+	magasinPart.Anchored = true
+	magasinPart.Size = Vector3.new(8, 5, 6)
+	magasinPart.Color = Color3.fromRGB(240, 200, 100)
+	magasinPart.CFrame = CFrame.new(pos + Vector3.new(-14, 3.5, 10))
+	magasinPart.Parent = modele
+	local vitrine = Instance.new("Part")
+	vitrine.Anchored = true
+	vitrine.Size = Vector3.new(6, 2.5, 0.3)
+	vitrine.Color = Color3.fromRGB(255, 230, 150)
+	vitrine.Material = Enum.Material.Glass
+	vitrine.CFrame = CFrame.new(pos + Vector3.new(-14, 3, 13.2))
+	vitrine.Parent = modele
+	local enseigne = Instance.new("Part")
+	enseigne.Anchored = true
+	enseigne.Size = Vector3.new(6, 1.2, 0.3)
+	enseigne.Color = Color3.fromRGB(120, 255, 180)
+	enseigne.Material = Enum.Material.Neon
+	enseigne.CFrame = CFrame.new(pos + Vector3.new(-14, 6.6, 13.2))
+	enseigne.Parent = modele
+	-- avion expose sur le toit
+	local avion = Instance.new("Part")
+	avion.Anchored = true
+	avion.Size = Vector3.new(2, 1.2, 5)
+	avion.Color = Color3.fromRGB(240, 240, 250)
+	avion.CFrame = CFrame.new(pos + Vector3.new(-14, 7.2, 10))
+	avion.Parent = modele
+	local ailes = Instance.new("Part")
+	ailes.Anchored = true
+	ailes.Size = Vector3.new(6, 0.3, 1.6)
+	ailes.Color = Color3.fromRGB(240, 240, 250)
+	ailes.CFrame = CFrame.new(pos + Vector3.new(-14, 7.2, 10))
+	ailes.Parent = modele
+	modele.Parent = ville
+	donnees.boutiqueAvion = modele
+end
+
+-- toutes les 4 minutes, un client achete un avion dans chaque boutique de hangar
+task.spawn(function()
+	while true do
+		task.wait(240)
+		for _, donnees in ipairs(parcelles) do
+			if donnees.etat == "possede" and donnees.typeIndex == 31 and donnees.proprietaire then
+				local dProp = donneesJoueurs[donnees.proprietaire.UserId]
+				if dProp then
+					local gain = 100000
+					definirArgent(donnees.proprietaire, dProp.argent + gain)
+					notifier(donnees.proprietaire, "Un client a achete un avion dans ta boutique : +" .. formatMontant(gain) .. " $ !", true)
+					dProp.stats = dProp.stats or {}
+					dProp.stats.totalCollecte = (dProp.stats.totalCollecte or 0) + gain
+					if enregistrerJournal then
+						enregistrerJournal(donnees.proprietaire, "Vente d'avion : +" .. formatMontant(gain) .. " $")
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- ============================================================ v8 : bourse immobiliere (actions sur les 10 quartiers)
+local DISTRITS_BOURSE = {
+	{nom = "Populaire", base = 500},
+	{nom = "Affaires", base = 1500},
+	{nom = "Premium", base = 4000},
+	{nom = "Gratte-ciel", base = 10000},
+	{nom = "Culturel", base = 6000},
+	{nom = "Commerce", base = 5000},
+	{nom = "Village", base = 800},
+	{nom = "Loisirs", base = 7000},
+	{nom = "Industriel", base = 2500},
+	{nom = "Aeroport", base = 5500},
+}
+etatMonde.bourse = {prix = {}, avant = {}}
+for i, dist in ipairs(DISTRITS_BOURSE) do
+	etatMonde.bourse.prix[i] = dist.base
+	etatMonde.bourse.avant[i] = dist.base
+end
+-- evolution des cours toutes les 10 s (marche aleatoire influencé par l'etat du marche)
+task.spawn(function()
+	while true do
+		task.wait(10)
+		for i, dist in ipairs(DISTRITS_BOURSE) do
+			etatMonde.bourse.avant[i] = etatMonde.bourse.prix[i]
+			local facteur = 0.97 + math.random() * 0.06 + ((etatMonde.marche.mult or 1) - 1) * 0.03
+			local nouveau = etatMonde.bourse.prix[i] * facteur
+			etatMonde.bourse.prix[i] = math.clamp(math.floor(nouveau), math.floor(dist.base * 0.3), math.floor(dist.base * 3))
+		end
+	end
+end)
+RemoteBourse.OnServerInvoke = function(joueur, action, argument1, argument2)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return {ok = false, message = "Erreur, reessaie dans un instant."}
+	end
+	d.bourse = d.bourse or {}
+	action = tostring(action or "")
+	if action == "liste" then
+		local liste = {}
+		for i, dist in ipairs(DISTRITS_BOURSE) do
+			local prix = etatMonde.bourse.prix[i]
+			local avant = etatMonde.bourse.avant[i]
+			local variation = avant > 0 and math.floor(100 * (prix - avant) / avant) or 0
+			table.insert(liste, {nom = dist.nom, prix = prix, variation = variation, actions = (d.bourse[i] or {}).n or 0})
+		end
+		return {ok = true, liste = liste}
+	elseif action == "acheter" then
+		local i = tonumber(argument1) or 0
+		local nombre = math.clamp(tonumber(argument2) or 0, 1, 500)
+		local dist = DISTRITS_BOURSE[i]
+		if not dist then
+			return {ok = false, message = "Quartier inconnu."}
+		end
+		local cout = etatMonde.bourse.prix[i] * nombre
+		if d.argent < cout then
+			return {ok = false, message = "Pas assez d'argent (il te faut " .. formatMontant(cout) .. " $)"}
+		end
+		definirArgent(joueur, d.argent - cout)
+		local position = d.bourse[i] or {n = 0, investi = 0}
+		position.n = position.n + nombre
+		position.investi = position.investi + cout
+		d.bourse[i] = position
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Bourse : +" .. nombre .. " actions " .. dist.nom .. " (" .. formatMontant(cout) .. " $)")
+		end
+		return {ok = true, message = nombre .. " actions de " .. dist.nom .. " achetees !"}
+	elseif action == "vendre" then
+		local i = tonumber(argument1) or 0
+		local dist = DISTRITS_BOURSE[i]
+		if not dist then
+			return {ok = false, message = "Quartier inconnu."}
+		end
+		local position = d.bourse[i]
+		if not position or (position.n or 0) < 1 then
+			return {ok = false, message = "Tu n'as pas d'actions sur ce quartier."}
+		end
+		local nombre = math.min(tonumber(argument2) or position.n, position.n)
+		local gain = etatMonde.bourse.prix[i] * nombre
+		definirArgent(joueur, d.argent + gain)
+		position.investi = math.max(0, position.investi - math.floor(position.investi * nombre / position.n))
+		position.n = position.n - nombre
+		if position.n <= 0 then
+			d.bourse[i] = nil
+		end
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Bourse : vente " .. nombre .. " actions " .. dist.nom .. " (" .. formatMontant(gain) .. " $)")
+		end
+		return {ok = true, message = "Vendu " .. nombre .. " actions pour " .. formatMontant(gain) .. " $ !"}
+	end
+	return {ok = false, message = "Action inconnue."}
+end
+
+-- ============================================================ v8 : saisons completes (bonus, decor et evenements)
+local SAISONS_ANNEE = {
+	{nom = "Hiver", mois = {12, 1, 2}, bonus = 0.08, couleur = Color3.fromRGB(180, 220, 255)},
+	{nom = "Printemps", mois = {3, 4, 5}, bonus = 0.05, couleur = Color3.fromRGB(150, 230, 130)},
+	{nom = "Ete", mois = {6, 7, 8}, bonus = 0.12, couleur = Color3.fromRGB(255, 220, 100)},
+	{nom = "Automne", mois = {9, 10, 11}, bonus = 0.06, couleur = Color3.fromRGB(240, 150, 60)},
+}
+local function saisonDuMois(mois)
+	for _, saison in ipairs(SAISONS_ANNEE) do
+		if table.find(saison.mois, mois) then
+			return saison
+		end
+	end
+	return SAISONS_ANNEE[1]
+end
+local saisonCourante = saisonDuMois(tonumber(os.date("*t").month) or 1)
+etatMonde.saison = {nom = saisonCourante.nom, bonus = saisonCourante.bonus}
+-- panneau de saison a l'entree de la ville
+local poteauSaison = Instance.new("Part")
+poteauSaison.Anchored = true
+poteauSaison.Size = Vector3.new(1, 10, 1)
+poteauSaison.Color = Color3.fromRGB(60, 60, 65)
+poteauSaison.Material = Enum.Material.Metal
+poteauSaison.CFrame = CFrame.new(0, 5, 138)
+poteauSaison.Parent = ville
+local panneauSaison = Instance.new("BillboardGui")
+panneauSaison.Size = UDim2.new(0, 300, 0, 70)
+panneauSaison.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
+panneauSaison.MaxDistance = 200
+panneauSaison.AlwaysOnTop = false
+panneauSaison.Adornee = poteauSaison
+panneauSaison.Parent = poteauSaison
+local texteSaison = Instance.new("TextLabel")
+texteSaison.Size = UDim2.new(1, 0, 1, 0)
+texteSaison.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+texteSaison.BackgroundTransparency = 0.15
+texteSaison.TextColor3 = saisonCourante.couleur
+texteSaison.TextSize = 15
+texteSaison.Font = Enum.Font.GothamBold
+texteSaison.TextWrapped = true
+texteSaison.Text = "SAISON : " .. string.upper(saisonCourante.nom) .. " (loyers +" .. math.floor(saisonCourante.bonus * 100) .. " %)"
+texteSaison.Parent = panneauSaison
+-- decor de saison autour de la place centrale
+if saisonCourante.nom == "Hiver" then
+	for i = 1, 3 do
+		local bonhomme = Instance.new("Part")
+		bonhomme.Anchored = true
+		bonhomme.Shape = Enum.PartType.Ball
+		bonhomme.Size = Vector3.new(4, 4, 4)
+		bonhomme.Color = Color3.fromRGB(250, 250, 255)
+		bonhomme.CFrame = CFrame.new(-80 + i * 70, 2, 130)
+		bonhomme.Parent = ville
+		local nez = Instance.new("Part")
+		nez.Anchored = true
+		nez.Size = Vector3.new(0.5, 0.5, 1.4)
+		nez.Color = Color3.fromRGB(240, 130, 50)
+		nez.CFrame = CFrame.new(-80 + i * 70, 3, 127.6)
+		nez.Parent = ville
+	end
+elseif saisonCourante.nom == "Printemps" then
+	for i = 1, 14 do
+		local fleur = Instance.new("Part")
+		fleur.Anchored = true
+		fleur.Shape = Enum.PartType.Ball
+		fleur.Size = Vector3.new(1, 1, 1)
+		fleur.Color = Color3.fromHSV(math.random(), 0.7, 1)
+		fleur.CFrame = CFrame.new(math.random(-100, 100), 0.8, math.random(95, 135))
+		fleur.Parent = ville
+	end
+elseif saisonCourante.nom == "Ete" then
+	for i = 1, 4 do
+		local parasol = Instance.new("Part")
+		parasol.Anchored = true
+		parasol.Shape = Enum.PartType.Ball
+		parasol.Size = Vector3.new(6, 1.4, 6)
+		parasol.Color = Color3.fromRGB(250, 130, 130)
+		parasol.CFrame = CFrame.new(-90 + i * 50, 4, 128)
+		parasol.Parent = ville
+		local pied = Instance.new("Part")
+		pied.Anchored = true
+		pied.Size = Vector3.new(0.4, 4, 0.4)
+		pied.Color = Color3.fromRGB(150, 150, 160)
+		pied.CFrame = CFrame.new(-90 + i * 50, 2, 128)
+		pied.Parent = ville
+	end
+else
+	for i = 1, 14 do
+		local feuille = Instance.new("Part")
+		feuille.Anchored = true
+		feuille.Size = Vector3.new(1.2, 0.2, 1.6)
+		feuille.Color = Color3.fromRGB(230 + math.random(0, 20), 120 + math.random(0, 60), 40)
+		feuille.CFrame = CFrame.new(math.random(-100, 100), 0.4, math.random(95, 135)) * CFrame.Angles(0, math.random() * 3, 0)
+		feuille.Parent = ville
+	end
+end
+-- tresors de saison (citrouilles, cadeaux, fleurs magiques)
+local function deposerTresorsSaison(nombre, couleur, montant, nomTresor)
+	for i = 1, nombre do
+		local tresor = Instance.new("Part")
+		tresor.Anchored = true
+		tresor.Shape = Enum.PartType.Ball
+		tresor.Size = Vector3.new(2.2, 2.2, 2.2)
+		tresor.Color = couleur
+		tresor.Material = Enum.Material.Neon
+		tresor.Name = nomTresor
+		tresor.CFrame = CFrame.new(math.random(-130, 130), 1.5, math.random(-140, 130))
+		tresor.Parent = ville
+		local pris = false
+		local connexion = tresor.Touched:Connect(function(toucheur)
+			if pris then
+				return
+			end
+			local perso = toucheur and toucheur.Parent
+			local humain = perso and perso:FindFirstChildOfClass("Humanoid")
+			if not humain then
+				return
+			end
+			local joueur = Players:GetPlayerFromCharacter(perso)
+			if not joueur then
+				return
+			end
+			pris = true
+			local dTresor = obtenirDonnees(joueur)
+			if dTresor then
+				definirArgent(joueur, dTresor.argent + montant)
+				notifier(joueur, nomTresor .. " trouve : +" .. formatMontant(montant) .. " $ !", true)
+				if gagnerXP then
+					gagnerXP(joueur, 20)
+				end
+			end
+			tresor:Destroy()
+		end)
+		game:GetService("Debris"):AddItem(tresor, 120)
+	end
+end
+-- evenement de saison toutes les 4 minutes
+task.spawn(function()
+	while true do
+		task.wait(240)
+		local saison = saisonDuMois(tonumber(os.date("*t").month) or 1)
+		if saison.nom == "Printemps" then
+			etatMonde.evenementSaison = {mult = 1.15, expire = os.clock() + 120}
+			deposerTresorsSaison(4, Color3.fromRGB(250, 150, 200), 4000, "Fleur magique")
+			for _, j in ipairs(Players:GetPlayers()) do
+				notifier(j, "PLUIE DE FLEURS ! Loyers +15 % pendant 2 min et des fleurs magiques apparaissent !", true)
+			end
+		elseif saison.nom == "Ete" then
+			etatMonde.evenementSaison = {mult = 1.25, expire = os.clock() + 120}
+			for _, j in ipairs(Players:GetPlayers()) do
+				notifier(j, "VAGUE DE CHALEUR ! Tous les loyers +25 % pendant 2 min !", true)
+			end
+		elseif saison.nom == "Automne" then
+			etatMonde.evenementSaison = {mult = 1.10, expire = os.clock() + 120}
+			deposerTresorsSaison(5, Color3.fromRGB(240, 130, 30), 15000, "Citrouille d'Halloween")
+			for _, j in ipairs(Players:GetPlayers()) do
+				notifier(j, "NUIT D'HALLOWEEN ! Des citrouilles bonus apparaissent (+15 000 $) !", true)
+			end
+		else
+			etatMonde.evenementSaison = {mult = 1.10, expire = os.clock() + 120}
+			deposerTresorsSaison(5, Color3.fromRGB(120, 230, 140), 12000, "Cadeau de Noel")
+			for _, j in ipairs(Players:GetPlayers()) do
+				notifier(j, "MARCHE DE NOEL ! Des cadeaux caches apparaissent (+12 000 $) !", true)
+			end
+		end
+	end
+end)
+
+-- ============================================================ v8 : taxi aerien (4 arrets)
+local ARRETS_TAXI = {
+	{pos = Vector3.new(30, 0.3, 125), nom = "Centre-ville"},
+	{pos = Vector3.new(215, 0.3, -120), nom = "Plateau Est"},
+	{pos = Vector3.new(0, 0.3, 235), nom = "Ile de Luxe"},
+	{pos = Vector3.new(120, 0.3, -200), nom = "Quartier des Loisirs"},
+}
+local PRIX_TAXI = 500
+for indexArret, arret in ipairs(ARRETS_TAXI) do
+	local destination = ARRETS_TAXI[(indexArret % #ARRETS_TAXI) + 1]
+	local pad = Instance.new("Part")
+	pad.Anchored = true
+	pad.Shape = Enum.PartType.Cylinder
+	pad.Size = Vector3.new(1, 12, 12)
+	pad.Color = Color3.fromRGB(80, 170, 90)
+	pad.Material = Enum.Material.SmoothPlastic
+	pad.CFrame = CFrame.new(arret.pos) * CFrame.Angles(0, 0, math.rad(90))
+	pad.Name = "ArretTaxi_" .. arret.nom
+	pad.Parent = ville
+	-- petit helico stationne au-dessus de l'arret
+	local helico = Instance.new("Part")
+	helico.Anchored = true
+	helico.Size = Vector3.new(4, 2, 6)
+	helico.Color = Color3.fromRGB(250, 200, 60)
+	helico.Material = Enum.Material.SmoothPlastic
+	helico.CFrame = CFrame.new(arret.pos + Vector3.new(0, 6, 0))
+	helico.Parent = ville
+	local rotor = Instance.new("Part")
+	rotor.Anchored = true
+	rotor.Size = Vector3.new(10, 0.2, 0.6)
+	rotor.Color = Color3.fromRGB(90, 90, 100)
+	rotor.CFrame = CFrame.new(arret.pos + Vector3.new(0, 7.4, 0))
+	rotor.Parent = ville
+	local panneauTaxi = Instance.new("BillboardGui")
+	panneauTaxi.Size = UDim2.new(0, 200, 0, 40)
+	panneauTaxi.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
+	panneauTaxi.MaxDistance = 120
+	panneauTaxi.Adornee = pad
+	panneauTaxi.Parent = pad
+	local texteTaxi = Instance.new("TextLabel")
+	texteTaxi.Size = UDim2.new(1, 0, 1, 0)
+	texteTaxi.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	texteTaxi.BackgroundTransparency = 0.2
+	texteTaxi.TextColor3 = Color3.fromRGB(255, 215, 90)
+	texteTaxi.TextSize = 13
+	texteTaxi.Font = Enum.Font.GothamBold
+	texteTaxi.Text = "TAXI AERIEN -> " .. string.upper(destination.nom)
+	texteTaxi.Parent = panneauTaxi
+	local promptTaxi = Instance.new("ProximityPrompt")
+	promptTaxi.Name = "PromptTaxi"
+	promptTaxi.ObjectText = "Taxi aerien"
+	promptTaxi.ActionText = "Voler vers " .. destination.nom .. " (" .. formatMontant(PRIX_TAXI) .. " $)"
+	promptTaxi.KeyboardKeyCode = Enum.KeyCode.E
+	promptTaxi.HoldDuration = 0
+	promptTaxi.MaxActivationDistance = 10
+	promptTaxi.RequiresLineOfSight = false
+	promptTaxi.Parent = pad
+	promptTaxi.Triggered:Connect(function(joueur)
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return
+		end
+		if d.argent < PRIX_TAXI then
+			notifier(joueur, "Le taxi aerien coute " .. formatMontant(PRIX_TAXI) .. " $ !", false)
+			return
+		end
+		definirArgent(joueur, d.argent - PRIX_TAXI)
+		local perso = joueur.Character
+		if perso and perso:FindFirstChild("HumanoidRootPart") then
+			perso:PivotTo(CFrame.new(destination.pos + Vector3.new(0, 5, 0)))
+			notifier(joueur, "Bienvenue a " .. destination.nom .. " !", true)
+		end
+	end)
+end
+
+-- ============================================================ v8 : clients PNJ qui payent dans les hotels
+task.spawn(function()
+	while true do
+		task.wait(15)
+		for _, donnees in ipairs(parcelles) do
+			if donnees.etat == "possede" and donnees.typeIndex == 5 and donnees.batiment and donnees.proprietaire then
+				local dProp = donneesJoueurs[donnees.proprietaire.UserId]
+				if dProp then
+					local pos = donnees.position
+					local client = creerVehicule(Color3.fromRGB(200 + math.random(0, 50), 160 + math.random(0, 60), 120 + math.random(0, 80)), Vector3.new(0.9, 2.1, 0.9), false)
+					client.Parent = ville
+					local depart = CFrame.new(pos.X + math.random(-12, 12), 1.5, pos.Z + 26)
+					local porte = CFrame.new(pos.X, 1.5, pos.Z + 16)
+					client:PivotTo(depart)
+					task.spawn(function()
+						local valeur = Instance.new("CFrameValue")
+						valeur.Value = depart
+						valeur.Changed:Connect(function(nouvelle)
+							client:PivotTo(nouvelle)
+						end)
+						local tw = TweenService:Create(valeur, TweenInfo.new(3, Enum.EasingStyle.Linear), {Value = porte})
+						tw:Play()
+						tw.Completed:Wait()
+						-- le client paie sa chambre a l'arrivee
+						local pourboire = 150 * (donnees.niveau or 1)
+						definirArgent(donnees.proprietaire, dProp.argent + pourboire)
+						if math.random(3) == 1 then
+							notifier(donnees.proprietaire, "Un client vient de prendre une chambre : +" .. formatMontant(pourboire) .. " $", true)
+						end
+						dProp.stats = dProp.stats or {}
+						dProp.stats.totalCollecte = (dProp.stats.totalCollecte or 0) + pourboire
+						for i = 1, 5 do
+							client:PivotTo(porte * CFrame.new(0, (5 - i) * 0.4, 0))
+							task.wait(0.1)
+						end
+						valeur:Destroy()
+						client:Destroy()
+					end)
+				end
+			end
+		end
+	end
+end)
+
+-- ============================================================ v8 : remote Admin (panneau du code secret)
+RemoteAdmin.OnServerInvoke = function(joueur, action)
+	if not isAdmin(joueur) then
+		return {ok = false, message = "Acces refuse."}
+	end
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return {ok = false, message = "Erreur, reessaie dans un instant."}
+	end
+	if action == "argent" then
+		definirArgent(joueur, d.argent + 100000000)
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "ADMIN : +100 000 000 $")
+		end
+		return {ok = true, message = "+100 000 000 $ !"}
+	elseif action == "reincarnation" then
+		d.reincarnations = (d.reincarnations or 0) + 1
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "ADMIN : +1 reincarnation")
+		end
+		return {ok = true, message = "+1 reincarnation !"}
+	elseif action == "fete" then
+		for _, autre in ipairs(Players:GetPlayers()) do
+			RemoteEffet:FireClient(autre, "feuartifice")
+			notifier(autre, "L'admin organise une fete !", true)
+		end
+		return {ok = true, message = "Fete lancee pour toute la ville !"}
+	end
+	return {ok = false, message = "Action inconnue."}
+end
+-- fin v8
 ]]></ProtectedString>
       </Properties>
     </Item>
@@ -5581,7 +6352,7 @@ end)
         <Properties>
           <string name="Name">StarterPlayerScripts</string>
         </Properties>
-        <Item class="LocalScript" referent="RBX18">
+        <Item class="LocalScript" referent="RBX19">
       <Properties>
         <string name="Name">TycoonInterface</string>
         <bool name="Disabled">false</bool>
@@ -7775,6 +8546,206 @@ for _, pos in ipairs({
 	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
 end
 -- fin v7
+
+-- ============================================================ v8 : bourse immobiliere
+local RemoteBourse = remotes:WaitForChild("Bourse")
+local boutonBourse = creerBouton("Bourse", UDim2.new(1, -122, 1, -288), Color3.fromRGB(50, 120, 170))
+local cadreBourse, titreBourse = creerCadre(460, 420)
+titreBourse.Text = "BOURSE IMMOBILIERE"
+table.insert(cadres, cadreBourse)
+
+local listeBourse = Instance.new("ScrollingFrame")
+listeBourse.Size = UDim2.new(1, -30, 1, -110)
+listeBourse.Position = UDim2.new(0, 15, 0, 42)
+listeBourse.BackgroundTransparency = 1
+listeBourse.BorderSizePixel = 0
+listeBourse.ScrollBarThickness = 6
+listeBourse.CanvasSize = UDim2.new(0, 0, 0, 0)
+listeBourse.Parent = cadreBourse
+local dispositionBourse = Instance.new("UIListLayout")
+dispositionBourse.Padding = UDim.new(0, 6)
+dispositionBourse.Parent = listeBourse
+
+local texteBourseInfo = Instance.new("TextLabel")
+texteBourseInfo.Size = UDim2.new(1, -30, 0, 54)
+texteBourseInfo.Position = UDim2.new(0, 15, 1, -62)
+texteBourseInfo.BackgroundTransparency = 1
+texteBourseInfo.TextColor3 = Color3.fromRGB(200, 210, 230)
+texteBourseInfo.TextSize = 12
+texteBourseInfo.Font = Enum.Font.Gotham
+texteBourseInfo.TextWrapped = true
+texteBourseInfo.TextYAlignment = Enum.TextYAlignment.Top
+texteBourseInfo.Text = "Achete des actions des 10 quartiers : leur cours monte et descend avec le marche. Achetez bas, vendez haut !"
+texteBourseInfo.Parent = cadreBourse
+
+local boutonFermerBourse = Instance.new("TextButton")
+boutonFermerBourse.Size = UDim2.new(0, 90, 0, 28)
+boutonFermerBourse.Position = UDim2.new(1, -100, 0, 6)
+boutonFermerBourse.BackgroundColor3 = Color3.fromRGB(200, 70, 70)
+boutonFermerBourse.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonFermerBourse.TextSize = 13
+boutonFermerBourse.Font = Enum.Font.GothamBold
+boutonFermerBourse.Text = "Fermer"
+boutonFermerBourse.Parent = cadreBourse
+arrondir(boutonFermerBourse, 8)
+boutonFermerBourse.MouseButton1Click:Connect(function()
+	cadreBourse.Visible = false
+end)
+
+local function actionBourse(action, index)
+	local bon, reponse = pcall(function()
+		return RemoteBourse:InvokeServer(action, index, 10)
+	end)
+	if bon and reponse then
+		afficherNotification(reponse.message or "", reponse.ok)
+	end
+end
+
+local function rafraichirBourse()
+	local ok, resultat = pcall(function()
+		return RemoteBourse:InvokeServer("liste")
+	end)
+	if not ok or not resultat or not resultat.ok then
+		return
+	end
+	for _, enfant in ipairs(listeBourse:GetChildren()) do
+		if not enfant:IsA("UIListLayout") then
+			enfant:Destroy()
+		end
+	end
+	for index, ligne in ipairs(resultat.liste or {}) do
+		local rangee = Instance.new("Frame")
+		rangee.Size = UDim2.new(1, -10, 0, 46)
+		rangee.BackgroundColor3 = Color3.fromRGB(40, 45, 58)
+		rangee.BorderSizePixel = 0
+		rangee.LayoutOrder = index
+		rangee.Parent = listeBourse
+		arrondir(rangee, 8)
+		local etiquette = Instance.new("TextLabel")
+		etiquette.Size = UDim2.new(0.5, 0, 1, 0)
+		etiquette.Position = UDim2.new(0, 10, 0, 0)
+		etiquette.BackgroundTransparency = 1
+		etiquette.TextColor3 = Color3.fromRGB(235, 240, 250)
+		etiquette.TextSize = 12
+		etiquette.Font = Enum.Font.GothamBold
+		etiquette.TextXAlignment = Enum.TextXAlignment.Left
+		etiquette.TextWrapped = true
+		local fleche = (ligne.variation or 0) >= 0 and "+" or ""
+		etiquette.Text = ligne.nom .. "\n" .. formatMontant(ligne.prix) .. " $ (" .. fleche .. tostring(ligne.variation) .. " %)  x" .. tostring(ligne.actions or 0)
+		etiquette.Parent = rangee
+		local boutonAcheterB = Instance.new("TextButton")
+		boutonAcheterB.Size = UDim2.new(0, 84, 0, 30)
+		boutonAcheterB.Position = UDim2.new(1, -180, 0.5, -15)
+		boutonAcheterB.BackgroundColor3 = Color3.fromRGB(60, 170, 90)
+		boutonAcheterB.TextColor3 = Color3.fromRGB(255, 255, 255)
+		boutonAcheterB.TextSize = 12
+		boutonAcheterB.Font = Enum.Font.GothamBold
+		boutonAcheterB.Text = "Acheter 10"
+		boutonAcheterB.Parent = rangee
+		arrondir(boutonAcheterB, 8)
+		boutonAcheterB.MouseButton1Click:Connect(function()
+			actionBourse("acheter", index)
+			rafraichirBourse()
+		end)
+		local boutonVendreB = Instance.new("TextButton")
+		boutonVendreB.Size = UDim2.new(0, 84, 0, 30)
+		boutonVendreB.Position = UDim2.new(1, -90, 0.5, -15)
+		boutonVendreB.BackgroundColor3 = Color3.fromRGB(200, 130, 50)
+		boutonVendreB.TextColor3 = Color3.fromRGB(255, 255, 255)
+		boutonVendreB.TextSize = 12
+		boutonVendreB.Font = Enum.Font.GothamBold
+		boutonVendreB.Text = "Vendre 10"
+		boutonVendreB.Parent = rangee
+		arrondir(boutonVendreB, 8)
+		boutonVendreB.MouseButton1Click:Connect(function()
+			actionBourse("vendre", index)
+			rafraichirBourse()
+		end)
+	end
+	listeBourse.CanvasSize = UDim2.new(0, 0, 0, #(resultat.liste or {}) * 52 + 10)
+end
+
+boutonBourse.MouseButton1Click:Connect(function()
+	basculer(cadreBourse)
+	rafraichirBourse()
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(10)
+		if cadreBourse.Visible then
+			rafraichirBourse()
+		end
+	end
+end)
+
+-- ============================================================ v8 : panneau Admin (code secret)
+local RemoteAdmin = remotes:WaitForChild("Admin")
+local boutonAdmin = creerBouton("Admin", UDim2.new(0, 12, 1, -448), Color3.fromRGB(180, 60, 60))
+boutonAdmin.Visible = false
+local cadreAdmin, titreAdmin = creerCadre(380, 300)
+titreAdmin.Text = "PANNEAU ADMIN"
+table.insert(cadres, cadreAdmin)
+local texteAdminInfo = Instance.new("TextLabel")
+texteAdminInfo.Size = UDim2.new(1, -36, 0, 40)
+texteAdminInfo.Position = UDim2.new(0, 18, 0, 40)
+texteAdminInfo.BackgroundTransparency = 1
+texteAdminInfo.TextColor3 = Color3.fromRGB(255, 150, 150)
+texteAdminInfo.TextSize = 13
+texteAdminInfo.Font = Enum.Font.Gotham
+texteAdminInfo.TextWrapped = true
+texteAdminInfo.Text = "Pouvoirs speciaux actifs !"
+texteAdminInfo.Parent = cadreAdmin
+local function boutonAdminAction(texte, action, posY, couleur)
+	local boutonA = Instance.new("TextButton")
+	boutonA.Size = UDim2.new(1, -60, 0, 44)
+	boutonA.Position = UDim2.new(0.5, 0, 0, posY)
+	boutonA.AnchorPoint = Vector2.new(0.5, 0)
+	boutonA.BackgroundColor3 = couleur
+	boutonA.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boutonA.TextSize = 14
+	boutonA.Font = Enum.Font.GothamBold
+	boutonA.Text = texte
+	boutonA.Parent = cadreAdmin
+	arrondir(boutonA, 10)
+	boutonA.MouseButton1Click:Connect(function()
+		local bon, reponse = pcall(function()
+			return RemoteAdmin:InvokeServer(action)
+		end)
+		if bon and reponse then
+			afficherNotification(reponse.message or "", reponse.ok)
+		end
+	end)
+end
+boutonAdminAction("+100 000 000 $", "argent", 100, Color3.fromRGB(60, 170, 90))
+boutonAdminAction("+1 reincarnation", "reincarnation", 156, Color3.fromRGB(170, 90, 220))
+boutonAdminAction("Fete dans toute la ville", "fete", 212, Color3.fromRGB(220, 140, 50))
+
+joueur:GetAttributeChangedSignal("Admin"):Connect(function()
+	local actif = joueur:GetAttribute("Admin") == true
+	boutonAdmin.Visible = actif
+	if actif then
+		afficherNotification("ADMIN : panneau debloque !", true)
+	end
+end)
+if joueur:GetAttribute("Admin") == true then
+	boutonAdmin.Visible = true
+end
+boutonAdmin.MouseButton1Click:Connect(function()
+	basculer(cadreAdmin)
+end)
+
+-- ============================================================ v8 : nouveaux quartiers sur la mini-carte
+for _, pos in ipairs({
+	Vector3.new(180, 0, -215), Vector3.new(215, 0, -215), Vector3.new(250, 0, -215),
+	Vector3.new(180, 0, -180), Vector3.new(215, 0, -180), Vector3.new(250, 0, -180),
+	Vector3.new(180, 0, 180), Vector3.new(215, 0, 180), Vector3.new(250, 0, 180),
+	Vector3.new(180, 0, 225), Vector3.new(215, 0, 225), Vector3.new(250, 0, 225),
+}) do
+	table.insert(POS_PARCELLES, pos)
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+-- fin v8
 ]]></ProtectedString>
       </Properties>
     </Item>
