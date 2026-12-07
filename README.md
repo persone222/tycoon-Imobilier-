@@ -1,4 +1,4 @@
-# Tycoon Investisseur v8 🏦
+# Tycoon Investisseur v9 📱
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,22 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v9 — Téléphone, entreprises, pêche et cristaux 📱
+
+- **📱 Téléphone in-game (touche P)** : heure du jeu, météo en direct, ton argent, et des raccourcis vers tous les panneaux (Banque, Bourse, Contrats, Stats, Carte, Classement, Progression, Codes).
+- **💼 Rue des Commerçants** : 5 entreprises à acheter avec **revenu passif** payé chaque minute, améliorables jusqu'au niveau 5, avec **clients PNJ** qui entrent dedans :
+
+  | Entreprise | Prix | Revenu/min |
+  |------------|------|------------|
+  | Boulangerie | 25k $ | 400 $ |
+  | Café | 60k $ | 900 $ |
+  | Salle de sport | 150k $ | 2 000 $ |
+  | Salon de coiffure | 300k $ | 3 800 $ |
+  | Garage auto | 800k $ | 9 000 $ |
+
+- **🎣 Pêche au lac** : un quai de pêche au bord de l'eau — lance la ligne (E) et attends 3 s : Petit poisson (250 $), Poisson (800 $), Gros poisson (2 500 $) ou **POISSON LÉGENDAIRE (15 000 $ + 50 XP)**. Record personnel sauvegardé !
+- **💎 Cristaux du désert** : des cristaux néon (3 000–8 000 $) apparaissent toutes les 90 s dans la zone déserte — cours-y vite pour les extraire !
 
 ## Nouveautés v8 — Bourse, saisons, taxi aérien, hôtels, industrie et aéroport 🏦
 

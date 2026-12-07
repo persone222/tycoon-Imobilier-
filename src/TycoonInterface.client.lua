@@ -2388,3 +2388,135 @@ for _, pos in ipairs({
 	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
 end
 -- fin v8
+
+-- ============================================================ v9 : telephone in-game (touche P)
+local boutonTelephone = creerBouton("Telephone (P)", UDim2.new(1, -122, 1, -328), Color3.fromRGB(60, 60, 75))
+local cadreTelephone, titreTelephone = creerCadre(340, 470)
+titreTelephone.Text = "TELEPHONE"
+table.insert(cadres, cadreTelephone)
+
+-- ecran du telephone : heure, meteo, stats
+local ecranTelephone = Instance.new("Frame")
+ecranTelephone.Size = UDim2.new(1, -24, 0, 130)
+ecranTelephone.Position = UDim2.new(0, 12, 0, 40)
+ecranTelephone.BackgroundColor3 = Color3.fromRGB(15, 18, 25)
+ecranTelephone.BorderSizePixel = 0
+ecranTelephone.Parent = cadreTelephone
+arrondir(ecranTelephone, 10)
+
+local texteHeure = Instance.new("TextLabel")
+texteHeure.Size = UDim2.new(1, -16, 0, 34)
+texteHeure.Position = UDim2.new(0, 8, 0, 6)
+texteHeure.BackgroundTransparency = 1
+texteHeure.TextColor3 = Color3.fromRGB(140, 220, 255)
+texteHeure.TextSize = 20
+texteHeure.Font = Enum.Font.GothamBold
+texteHeure.TextXAlignment = Enum.TextXAlignment.Left
+texteHeure.Text = "Il est 12 h 00"
+texteHeure.Parent = ecranTelephone
+
+local texteMeteoTel = Instance.new("TextLabel")
+texteMeteoTel.Size = UDim2.new(1, -16, 0, 26)
+texteMeteoTel.Position = UDim2.new(0, 8, 0, 42)
+texteMeteoTel.BackgroundTransparency = 1
+texteMeteoTel.TextColor3 = Color3.fromRGB(200, 210, 230)
+texteMeteoTel.TextSize = 14
+texteMeteoTel.Font = Enum.Font.Gotham
+texteMeteoTel.TextXAlignment = Enum.TextXAlignment.Left
+texteMeteoTel.Text = "Meteo : clair"
+texteMeteoTel.Parent = ecranTelephone
+
+local texteRicheTel = Instance.new("TextLabel")
+texteRicheTel.Size = UDim2.new(1, -16, 0, 26)
+texteRicheTel.Position = UDim2.new(0, 8, 0, 70)
+texteRicheTel.BackgroundTransparency = 1
+texteRicheTel.TextColor3 = Color3.fromRGB(140, 235, 150)
+texteRicheTel.TextSize = 14
+texteRicheTel.Font = Enum.Font.GothamBold
+texteRicheTel.TextXAlignment = Enum.TextXAlignment.Left
+texteRicheTel.Text = "Argent : 0 $"
+texteRicheTel.Parent = ecranTelephone
+
+local texteRevenuTel = Instance.new("TextLabel")
+texteRevenuTel.Size = UDim2.new(1, -16, 0, 26)
+texteRevenuTel.Position = UDim2.new(0, 8, 0, 96)
+texteRevenuTel.BackgroundTransparency = 1
+texteRevenuTel.TextColor3 = Color3.fromRGB(255, 215, 90)
+texteRevenuTel.TextSize = 14
+texteRevenuTel.Font = Enum.Font.Gotham
+texteRevenuTel.TextXAlignment = Enum.TextXAlignment.Left
+texteRevenuTel.Text = "Revenu : 0 $/min"
+texteRevenuTel.Parent = ecranTelephone
+
+-- raccourcis vers les panneaux
+local RACCOURCIS_TEL = {
+	{"Banque", cadreBanque, Color3.fromRGB(50, 140, 90)},
+	{"Bourse", cadreBourse, Color3.fromRGB(50, 120, 170)},
+	{"Contrats", cadreContrats, Color3.fromRGB(160, 110, 60)},
+	{"Stats", cadreStats, Color3.fromRGB(60, 160, 190)},
+	{"Carte", cadreCarte, Color3.fromRGB(110, 130, 80)},
+	{"Classement", cadreClassement, Color3.fromRGB(150, 110, 200)},
+	{"Progression", cadreProgression, Color3.fromRGB(200, 140, 50)},
+	{"Codes", cadreCodes, Color3.fromRGB(120, 120, 140)},
+}
+for indexTel, raccourci in ipairs(RACCOURCIS_TEL) do
+	local colonne = (indexTel - 1) % 2
+	local rangee = math.floor((indexTel - 1) / 2)
+	local boutonR = Instance.new("TextButton")
+	boutonR.Size = UDim2.new(0.5, -18, 0, 44)
+	boutonR.Position = UDim2.new(colonne * 0.5, 12, 0, 186 + rangee * 52)
+	boutonR.BackgroundColor3 = raccourci[3]
+	boutonR.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boutonR.TextSize = 13
+	boutonR.Font = Enum.Font.GothamBold
+	boutonR.Text = raccourci[1]
+	boutonR.Parent = cadreTelephone
+	arrondir(boutonR, 10)
+	local cadreCible = raccourci[2]
+	boutonR.MouseButton1Click:Connect(function()
+		cadreTelephone.Visible = false
+		basculer(cadreCible)
+	end)
+end
+
+local fonctionMajTelephone
+fonctionMajTelephone = function()
+	local lighting = game:GetService("Lighting")
+	local heure = math.floor(lighting.ClockTime)
+	local minute = math.floor((lighting.ClockTime - heure) * 60)
+	texteHeure.Text = "Il est " .. heure .. " h " .. string.format("%02d", minute)
+	texteMeteoTel.Text = "Meteo : " .. tostring((infoMondeV4 and infoMondeV4.meteo) or "clair")
+	local stats = joueur:FindFirstChild("leaderstats")
+	if stats then
+		local argentV = stats:FindFirstChild("Argent")
+		if argentV then
+			texteRicheTel.Text = "Argent : " .. formatMontant(argentV.Value) .. " $"
+		end
+	end
+end
+
+task.spawn(function()
+	while true do
+		task.wait(2)
+		if cadreTelephone.Visible then
+			fonctionMajTelephone()
+		end
+	end
+end)
+
+boutonTelephone.MouseButton1Click:Connect(function()
+	basculer(cadreTelephone)
+	fonctionMajTelephone()
+end)
+
+local UserInputServiceTel = game:GetService("UserInputService")
+UserInputServiceTel.InputBegan:Connect(function(entree, traite)
+	if traite then
+		return
+	end
+	if entree.KeyCode == Enum.KeyCode.P then
+		basculer(cadreTelephone)
+		fonctionMajTelephone()
+	end
+end)
+-- fin v9

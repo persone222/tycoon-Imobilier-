@@ -2621,7 +2621,10 @@ local function chargerJoueur(joueur)
 		-- v7 : contrats immobiliers
 		contrats = {numero = 0, progression = 0, fini = false, reclame = false, termine = false},
 		-- v8 : portefeuille de la bourse immobiliere
-		bourse = {}}
+		bourse = {},
+		-- v9 : entreprises possedees et peche
+		entreprises = {},
+		peche = {dernier = 0, total = 0, record = 0}}
 
 	if magasin then
 		local ok, resultat = pcall(function()
@@ -2644,6 +2647,9 @@ local function chargerJoueur(joueur)
 			donnees.contrats = resultat.contrats or {numero = 0, progression = 0, fini = false, reclame = false, termine = false}
 			-- v8 : portefeuille de la bourse
 			donnees.bourse = resultat.bourse or {}
+			-- v9 : entreprises et peche
+			donnees.entreprises = resultat.entreprises or {}
+			donnees.peche = resultat.peche or {dernier = 0, total = 0, record = 0}
 			donnees.sauvegarde = resultat
 		end
 	end
@@ -2760,6 +2766,9 @@ local function sauvegarder(joueur)
 			contrats = d.contrats or {numero = 0, progression = 0, fini = false, reclame = false, termine = false},
 			-- v8 : portefeuille de la bourse
 			bourse = d.bourse or {},
+			-- v9 : entreprises et peche
+			entreprises = d.entreprises or {},
+			peche = d.peche or {dernier = 0, total = 0, record = 0},
 		})
 	end)
 	if magasinClassement then
@@ -6340,6 +6349,345 @@ RemoteAdmin.OnServerInvoke = function(joueur, action)
 	return {ok = false, message = "Action inconnue."}
 end
 -- fin v8
+
+-- ============================================================ v9 : rue des commercants (entreprises a acheter)
+local ENTREPRISES = {
+	{nom = "Boulangerie", prix = 25000, revenu = 400, couleur = Color3.fromRGB(235, 180, 120)},
+	{nom = "Cafe", prix = 60000, revenu = 900, couleur = Color3.fromRGB(140, 95, 60)},
+	{nom = "Salle de sport", prix = 150000, revenu = 2000, couleur = Color3.fromRGB(220, 90, 90)},
+	{nom = "Salon de coiffure", prix = 300000, revenu = 3800, couleur = Color3.fromRGB(240, 130, 200)},
+	{nom = "Garage auto", prix = 800000, revenu = 9000, couleur = Color3.fromRGB(110, 120, 135)},
+}
+local NIVEAU_ENTREPRISE_MAX = 5
+local entreprisesModeles = {}
+
+local function creerBoutiqueEntreprise(index, info)
+	local modele = Instance.new("Model")
+	modele.Name = "Entreprise_" .. info.nom
+	local pos = Vector3.new(-80 + (index - 1) * 40, 0, 105)
+	-- boutique
+	local boutique = Instance.new("Part")
+	boutique.Anchored = true
+	boutique.Size = Vector3.new(14, 8, 10)
+	boutique.Color = info.couleur
+	boutique.CFrame = CFrame.new(pos + Vector3.new(0, 4, 0))
+	boutique.Parent = modele
+	-- vitrine et porte
+	local vitrine = Instance.new("Part")
+	vitrine.Anchored = true
+	vitrine.Size = Vector3.new(8, 3, 0.3)
+	vitrine.Color = Color3.fromRGB(255, 230, 150)
+	vitrine.Material = Enum.Material.Glass
+	vitrine.CFrame = CFrame.new(pos + Vector3.new(0, 2.2, 5.15))
+	vitrine.Parent = modele
+	local porte = Instance.new("Part")
+	porte.Anchored = true
+	porte.Size = Vector3.new(2, 4, 0.3)
+	porte.Color = Color3.fromRGB(80, 60, 45)
+	porte.Material = Enum.Material.Wood
+	porte.CFrame = CFrame.new(pos + Vector3.new(5, 2, 5.15))
+	porte.Parent = modele
+	-- enseigne
+	local enseigne = Instance.new("Part")
+	enseigne.Anchored = true
+	enseigne.Size = Vector3.new(11, 1.4, 0.3)
+	enseigne.Color = Color3.fromRGB(120, 255, 180)
+	enseigne.Material = Enum.Material.Neon
+	enseigne.CFrame = CFrame.new(pos + Vector3.new(0, 7, 5.2))
+	enseigne.Parent = modele
+	local panneauNom = Instance.new("BillboardGui")
+	panneauNom.Size = UDim2.new(0, 220, 0, 60)
+	panneauNom.StudsOffsetWorldSpace = Vector3.new(0, 6, 0)
+	panneauNom.MaxDistance = 100
+	panneauNom.Adornee = boutique
+	panneauNom.Parent = boutique
+	local etiquetteNom = Instance.new("TextLabel")
+	etiquetteNom.Size = UDim2.new(1, 0, 1, 0)
+	etiquetteNom.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+	etiquetteNom.BackgroundTransparency = 0.15
+	etiquetteNom.TextColor3 = Color3.fromRGB(255, 215, 90)
+	etiquetteNom.TextSize = 15
+	etiquetteNom.Font = Enum.Font.GothamBold
+	etiquetteNom.TextWrapped = true
+	etiquetteNom.Text = info.nom .. "\n" .. formatMontant(info.prix) .. " $ - " .. formatMontant(info.revenu) .. " $/min"
+	etiquetteNom.Parent = panneauNom
+	-- prompt achat / amelioration
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "PromptEntreprise"
+	prompt.ObjectText = info.nom
+	prompt.ActionText = "Acheter (" .. formatMontant(info.prix) .. " $)"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = boutique
+	prompt.Triggered:Connect(function(joueur)
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return
+		end
+		d.entreprises = d.entreprises or {}
+		local possesion = d.entreprises[index]
+		if possesion then
+			if possesion.niveau >= NIVEAU_ENTREPRISE_MAX then
+				notifier(joueur, "Ton " .. info.nom .. " est deja au niveau maximum !", false)
+				return
+			end
+			local cout = math.floor(info.prix * 0.6 * possesion.niveau)
+			if d.argent < cout then
+				notifier(joueur, "Il te faut " .. formatMontant(cout) .. " $ pour ameliorer !", false)
+				return
+			end
+			definirArgent(joueur, d.argent - cout)
+			possesion.niveau = possesion.niveau + 1
+			notifier(joueur, info.nom .. " ameliore au niveau " .. possesion.niveau .. " ! Revenu : " .. formatMontant(info.revenu * possesion.niveau) .. " $/min", true)
+			if enregistrerJournal then
+				enregistrerJournal(joueur, info.nom .. " niveau " .. possesion.niveau)
+			end
+			if gagnerXP then
+				gagnerXP(joueur, 10)
+			end
+		else
+			if d.argent < info.prix then
+				notifier(joueur, "Il te faut " .. formatMontant(info.prix) .. " $ pour acheter ce " .. info.nom .. " !", false)
+				return
+			end
+			definirArgent(joueur, d.argent - info.prix)
+			d.entreprises[index] = {niveau = 1}
+			notifier(joueur, "Tu possedes maintenant un " .. info.nom .. " ! Revenu passif : " .. formatMontant(info.revenu) .. " $/min", true)
+			if enregistrerJournal then
+				enregistrerJournal(joueur, "Achat entreprise : " .. info.nom)
+			end
+			if gagnerXP then
+				gagnerXP(joueur, 20)
+			end
+			if verifierTrophees then
+				verifierTrophees(joueur)
+			end
+		end
+	end)
+	modele.Parent = ville
+	entreprisesModeles[index] = {modele = modele, prompt = prompt, pos = pos, info = info}
+	return entreprisesModeles[index]
+end
+
+for index, info in ipairs(ENTREPRISES) do
+	creerBoutiqueEntreprise(index, info)
+end
+-- panneau de la rue des commercants
+local poteauCommercants = Instance.new("Part")
+poteauCommercants.Anchored = true
+poteauCommercants.Size = Vector3.new(1, 10, 1)
+poteauCommercants.Color = Color3.fromRGB(60, 60, 65)
+poteauCommercants.Material = Enum.Material.Metal
+poteauCommercants.CFrame = CFrame.new(-110, 5, 105)
+poteauCommercants.Parent = ville
+local panneauCommercants = Instance.new("BillboardGui")
+panneauCommercants.Size = UDim2.new(0, 260, 0, 60)
+panneauCommercants.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
+panneauCommercants.MaxDistance = 200
+panneauCommercants.Adornee = poteauCommercants
+panneauCommercants.Parent = poteauCommercants
+local etiquetteCommercants = Instance.new("TextLabel")
+etiquetteCommercants.Size = UDim2.new(1, 0, 1, 0)
+etiquetteCommercants.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+etiquetteCommercants.BackgroundTransparency = 0.15
+etiquetteCommercants.TextColor3 = Color3.fromRGB(140, 235, 150)
+etiquetteCommercants.TextSize = 14
+etiquetteCommercants.Font = Enum.Font.GothamBold
+etiquetteCommercants.TextWrapped = true
+etiquetteCommercants.Text = "RUE DES COMMERCANTS\nAchete une entreprise : revenu passif !"
+etiquetteCommercants.Parent = panneauCommercants
+
+-- revenu passif des entreprises : toutes les 60 s
+task.spawn(function()
+	while true do
+		task.wait(60)
+		for _, joueur in ipairs(Players:GetPlayers()) do
+			local d = obtenirDonnees(joueur)
+			if d and d.entreprises then
+				local total = 0
+				for index, possesion in pairs(d.entreprises) do
+					local info = ENTREPRISES[tonumber(index)]
+					if info and possesion.niveau then
+						total = total + info.revenu * possesion.niveau
+					end
+				end
+				if total > 0 then
+					definirArgent(joueur, d.argent + total)
+					if math.random(3) == 1 then
+						notifier(joueur, "Tes entreprises rapportent : +" .. formatMontant(total) .. " $ !", true)
+					end
+					d.stats = d.stats or {}
+					d.stats.totalCollecte = (d.stats.totalCollecte or 0) + total
+				end
+			end
+		end
+	end
+end)
+
+-- clients PNJ qui entrent dans les entreprises possedees
+task.spawn(function()
+	while true do
+		task.wait(18)
+		local possedees = {}
+		for _, joueur in ipairs(Players:GetPlayers()) do
+			local d = obtenirDonnees(joueur)
+			if d and d.entreprises then
+				for index in pairs(d.entreprises) do
+					table.insert(possedees, tonumber(index))
+				end
+			end
+		end
+		if #possedees > 0 then
+			local index = possedees[math.random(#possedees)]
+			local boutique = entreprisesModeles[index]
+			if boutique then
+				local client = creerVehicule(Color3.fromRGB(200 + math.random(0, 50), 160 + math.random(0, 60), 120 + math.random(0, 80)), Vector3.new(0.9, 2.1, 0.9), false)
+				client.Parent = ville
+				local depart = CFrame.new(boutique.pos.X + math.random(-10, 10), 1.5, boutique.pos.Z + 16)
+				local porte = CFrame.new(boutique.pos.X, 1.5, boutique.pos.Z + 6)
+				client:PivotTo(depart)
+				task.spawn(function()
+					local valeur = Instance.new("CFrameValue")
+					valeur.Value = depart
+					valeur.Changed:Connect(function(nouvelle)
+						client:PivotTo(nouvelle)
+					end)
+					local tw = TweenService:Create(valeur, TweenInfo.new(3, Enum.EasingStyle.Linear), {Value = porte})
+					tw:Play()
+					tw.Completed:Wait()
+					for i = 1, 4 do
+						client:PivotTo(porte * CFrame.new(0, (4 - i) * 0.5, 0))
+						task.wait(0.1)
+					end
+					valeur:Destroy()
+					client:Destroy()
+				end)
+			end
+		end
+	end
+end)
+
+-- ============================================================ v9 : peche au lac
+local quaiPeche = creerPartie(Vector3.new(6, 0.5, 16), Vector3.new(70, 0.5, 143), Color3.fromRGB(150, 110, 70), Enum.Material.WoodPlanks)
+quaiPeche.Name = "QuaiDePeche"
+local panneauPeche = Instance.new("BillboardGui")
+panneauPeche.Size = UDim2.new(0, 200, 0, 50)
+panneauPeche.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+panneauPeche.MaxDistance = 100
+panneauPeche.Adornee = quaiPeche
+panneauPeche.Parent = quaiPeche
+local textePeche = Instance.new("TextLabel")
+textePeche.Size = UDim2.new(1, 0, 1, 0)
+textePeche.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+textePeche.BackgroundTransparency = 0.2
+textePeche.TextColor3 = Color3.fromRGB(140, 220, 255)
+textePeche.TextSize = 14
+textePeche.Font = Enum.Font.GothamBold
+textePeche.Text = "QUAI DEPECHE\nJusqu'a 15 000 $ par prise !"
+textePeche.Parent = panneauPeche
+local promptPeche = Instance.new("ProximityPrompt")
+promptPeche.Name = "PromptPeche"
+promptPeche.ObjectText = "Peche"
+promptPeche.ActionText = "Lancer la ligne"
+promptPeche.KeyboardKeyCode = Enum.KeyCode.E
+promptPeche.HoldDuration = 1
+promptPeche.MaxActivationDistance = 10
+promptPeche.RequiresLineOfSight = false
+promptPeche.Parent = quaiPeche
+promptPeche.Triggered:Connect(function(joueur)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return
+	end
+	d.peche = d.peche or {dernier = 0, total = 0, record = 0}
+	if os.clock() - (d.peche.dernier or 0) < 8 then
+		notifier(joueur, "Les poissons reviennent... attends " .. math.ceil(8 - (os.clock() - d.peche.dernier)) .. " s !", false)
+		return
+	end
+	d.peche.dernier = os.clock()
+	notifier(joueur, "Tu lances la ligne...", true)
+	task.delay(3, function()
+		local dPeche = obtenirDonnees(joueur)
+		if not dPeche then
+			return
+		end
+		local tirage = math.random(100)
+		local nom, gain
+		if tirage <= 60 then
+			nom, gain = "Petit poisson", 250
+		elseif tirage <= 90 then
+			nom, gain = "Poisson", 800
+		elseif tirage <= 99 then
+			nom, gain = "Gros poisson", 2500
+		else
+			nom, gain = "POISSON LEGENDAIRE", 15000
+		end
+		definirArgent(joueur, dPeche.argent + gain)
+		dPeche.peche.total = (dPeche.peche.total or 0) + 1
+		if gain > (dPeche.peche.record or 0) then
+			dPeche.peche.record = gain
+			notifier(joueur, "NOUVEAU RECORD : " .. nom .. " = " .. formatMontant(gain) .. " $ !", true)
+		else
+			notifier(joueur, "Tu attrapes un " .. nom .. " : +" .. formatMontant(gain) .. " $ !", true)
+		end
+		if gain >= 15000 and gagnerXP then
+			gagnerXP(joueur, 50)
+		end
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Peche : " .. nom .. " (" .. formatMontant(gain) .. " $)")
+		end
+	end)
+end)
+
+-- ============================================================ v9 : cristaux a miner dans le desert
+task.spawn(function()
+	while true do
+		task.wait(90)
+		for i = 1, 3 do
+			local cristal = Instance.new("Part")
+			cristal.Anchored = true
+			cristal.Size = Vector3.new(1.6, 3.2, 1.6)
+			cristal.Color = Color3.fromHSV(0.75 + math.random() * 0.15, 0.8, 1)
+			cristal.Material = Enum.Material.Neon
+			cristal.Name = "CristalDesert"
+			cristal.CFrame = CFrame.new(math.random(-250, -165), 1.6, math.random(-70, 70)) * CFrame.Angles(0, math.random() * 3, 0)
+			cristal.Parent = ville
+			local valeur = math.random(3000, 8000)
+			local pris = false
+			cristal.Touched:Connect(function(toucheur)
+				if pris then
+					return
+				end
+				local perso = toucheur and toucheur.Parent
+				local humain = perso and perso:FindFirstChildOfClass("Humanoid")
+				if not humain then
+					return
+				end
+				local joueur = Players:GetPlayerFromCharacter(perso)
+				if not joueur then
+					return
+				end
+				pris = true
+				local dCristal = obtenirDonnees(joueur)
+				if dCristal then
+					definirArgent(joueur, dCristal.argent + valeur)
+					notifier(joueur, "Cristal extrait : +" .. formatMontant(valeur) .. " $ !", true)
+					if gagnerXP then
+						gagnerXP(joueur, 15)
+					end
+					if enregistrerJournal then
+						enregistrerJournal(joueur, "Cristal du desert : +" .. formatMontant(valeur) .. " $")
+					end
+				end
+				cristal:Destroy()
+			end)
+			game:GetService("Debris"):AddItem(cristal, 120)
+		end
+	end
+end)
+-- fin v9
 ]]></ProtectedString>
       </Properties>
     </Item>
@@ -8746,6 +9094,138 @@ for _, pos in ipairs({
 	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
 end
 -- fin v8
+
+-- ============================================================ v9 : telephone in-game (touche P)
+local boutonTelephone = creerBouton("Telephone (P)", UDim2.new(1, -122, 1, -328), Color3.fromRGB(60, 60, 75))
+local cadreTelephone, titreTelephone = creerCadre(340, 470)
+titreTelephone.Text = "TELEPHONE"
+table.insert(cadres, cadreTelephone)
+
+-- ecran du telephone : heure, meteo, stats
+local ecranTelephone = Instance.new("Frame")
+ecranTelephone.Size = UDim2.new(1, -24, 0, 130)
+ecranTelephone.Position = UDim2.new(0, 12, 0, 40)
+ecranTelephone.BackgroundColor3 = Color3.fromRGB(15, 18, 25)
+ecranTelephone.BorderSizePixel = 0
+ecranTelephone.Parent = cadreTelephone
+arrondir(ecranTelephone, 10)
+
+local texteHeure = Instance.new("TextLabel")
+texteHeure.Size = UDim2.new(1, -16, 0, 34)
+texteHeure.Position = UDim2.new(0, 8, 0, 6)
+texteHeure.BackgroundTransparency = 1
+texteHeure.TextColor3 = Color3.fromRGB(140, 220, 255)
+texteHeure.TextSize = 20
+texteHeure.Font = Enum.Font.GothamBold
+texteHeure.TextXAlignment = Enum.TextXAlignment.Left
+texteHeure.Text = "Il est 12 h 00"
+texteHeure.Parent = ecranTelephone
+
+local texteMeteoTel = Instance.new("TextLabel")
+texteMeteoTel.Size = UDim2.new(1, -16, 0, 26)
+texteMeteoTel.Position = UDim2.new(0, 8, 0, 42)
+texteMeteoTel.BackgroundTransparency = 1
+texteMeteoTel.TextColor3 = Color3.fromRGB(200, 210, 230)
+texteMeteoTel.TextSize = 14
+texteMeteoTel.Font = Enum.Font.Gotham
+texteMeteoTel.TextXAlignment = Enum.TextXAlignment.Left
+texteMeteoTel.Text = "Meteo : clair"
+texteMeteoTel.Parent = ecranTelephone
+
+local texteRicheTel = Instance.new("TextLabel")
+texteRicheTel.Size = UDim2.new(1, -16, 0, 26)
+texteRicheTel.Position = UDim2.new(0, 8, 0, 70)
+texteRicheTel.BackgroundTransparency = 1
+texteRicheTel.TextColor3 = Color3.fromRGB(140, 235, 150)
+texteRicheTel.TextSize = 14
+texteRicheTel.Font = Enum.Font.GothamBold
+texteRicheTel.TextXAlignment = Enum.TextXAlignment.Left
+texteRicheTel.Text = "Argent : 0 $"
+texteRicheTel.Parent = ecranTelephone
+
+local texteRevenuTel = Instance.new("TextLabel")
+texteRevenuTel.Size = UDim2.new(1, -16, 0, 26)
+texteRevenuTel.Position = UDim2.new(0, 8, 0, 96)
+texteRevenuTel.BackgroundTransparency = 1
+texteRevenuTel.TextColor3 = Color3.fromRGB(255, 215, 90)
+texteRevenuTel.TextSize = 14
+texteRevenuTel.Font = Enum.Font.Gotham
+texteRevenuTel.TextXAlignment = Enum.TextXAlignment.Left
+texteRevenuTel.Text = "Revenu : 0 $/min"
+texteRevenuTel.Parent = ecranTelephone
+
+-- raccourcis vers les panneaux
+local RACCOURCIS_TEL = {
+	{"Banque", cadreBanque, Color3.fromRGB(50, 140, 90)},
+	{"Bourse", cadreBourse, Color3.fromRGB(50, 120, 170)},
+	{"Contrats", cadreContrats, Color3.fromRGB(160, 110, 60)},
+	{"Stats", cadreStats, Color3.fromRGB(60, 160, 190)},
+	{"Carte", cadreCarte, Color3.fromRGB(110, 130, 80)},
+	{"Classement", cadreClassement, Color3.fromRGB(150, 110, 200)},
+	{"Progression", cadreProgression, Color3.fromRGB(200, 140, 50)},
+	{"Codes", cadreCodes, Color3.fromRGB(120, 120, 140)},
+}
+for indexTel, raccourci in ipairs(RACCOURCIS_TEL) do
+	local colonne = (indexTel - 1) % 2
+	local rangee = math.floor((indexTel - 1) / 2)
+	local boutonR = Instance.new("TextButton")
+	boutonR.Size = UDim2.new(0.5, -18, 0, 44)
+	boutonR.Position = UDim2.new(colonne * 0.5, 12, 0, 186 + rangee * 52)
+	boutonR.BackgroundColor3 = raccourci[3]
+	boutonR.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boutonR.TextSize = 13
+	boutonR.Font = Enum.Font.GothamBold
+	boutonR.Text = raccourci[1]
+	boutonR.Parent = cadreTelephone
+	arrondir(boutonR, 10)
+	local cadreCible = raccourci[2]
+	boutonR.MouseButton1Click:Connect(function()
+		cadreTelephone.Visible = false
+		basculer(cadreCible)
+	end)
+end
+
+local fonctionMajTelephone
+fonctionMajTelephone = function()
+	local lighting = game:GetService("Lighting")
+	local heure = math.floor(lighting.ClockTime)
+	local minute = math.floor((lighting.ClockTime - heure) * 60)
+	texteHeure.Text = "Il est " .. heure .. " h " .. string.format("%02d", minute)
+	texteMeteoTel.Text = "Meteo : " .. tostring((infoMondeV4 and infoMondeV4.meteo) or "clair")
+	local stats = joueur:FindFirstChild("leaderstats")
+	if stats then
+		local argentV = stats:FindFirstChild("Argent")
+		if argentV then
+			texteRicheTel.Text = "Argent : " .. formatMontant(argentV.Value) .. " $"
+		end
+	end
+end
+
+task.spawn(function()
+	while true do
+		task.wait(2)
+		if cadreTelephone.Visible then
+			fonctionMajTelephone()
+		end
+	end
+end)
+
+boutonTelephone.MouseButton1Click:Connect(function()
+	basculer(cadreTelephone)
+	fonctionMajTelephone()
+end)
+
+local UserInputServiceTel = game:GetService("UserInputService")
+UserInputServiceTel.InputBegan:Connect(function(entree, traite)
+	if traite then
+		return
+	end
+	if entree.KeyCode == Enum.KeyCode.P then
+		basculer(cadreTelephone)
+		fonctionMajTelephone()
+	end
+end)
+-- fin v9
 ]]></ProtectedString>
       </Properties>
     </Item>
