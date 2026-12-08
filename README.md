@@ -1,4 +1,4 @@
-# Tycoon Investisseur v10 🏭
+# Tycoon Investisseur v11 🏢
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,19 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v11 — Centre d'affaires, agents immobiliers, objectifs et météorites 🏢
+
+- **🏢 Centre d'affaires** : nouvelle esplanade à l'est de la ville (téléporteur près du spawn) avec **4 nouveaux bâtiments très chers** :
+  - **Palais des congrès** 6 000 000 $ (20 000 $/loyer) — dôme, sphère néon et drapeaux
+  - **Banque d'investissement** 10 000 000 $ (35 000 $/loyer) — colonnes de marbre et coffre géant
+  - **Mégapole de cristal** 18 000 000 $ (52 000 $/loyer) — constructible sur un terrain vide via le menu Construire
+  - **Tour Infinity** 30 000 000 $ (80 000 $/loyer) — le bâtiment le plus cher du jeu, sections tournantes et pointe laser
+- **👔 Agents immobiliers** (bouton Agents ou téléphone) : embauche jusqu'à 3 agents (Stagiaire 25 000 $ / 45 s, Agent junior 150 000 $ / 30 s, Courtier d'élite 600 000 $ / 15 s) qui **encaissent automatiquement tous tes loyers prêts**, même quand tu es loin. Sauvegardés.
+- **🎯 Objectifs de progression** (bouton Objectifs) : 10 objectifs (premier achat, 5 bâtiments, millionnaire, niveau 5, revente, bourse, contrat, pêche, 10 000 000 $…) avec des récompenses en $ et XP à réclamer. Sauvegardés.
+- **🌠 Pluie de météorites** : toutes les 6 minutes, 6 météores tombent sur la ville — cours les attraper pour 2 000–9 000 $ + 25 XP chacun !
+- **📰 Bandeau d'actualités économiques** : les gros titres défilent sous le bandeau principal.
+- **⚙️ 3 nouvelles commandes admin** : pluie de météorites, embaucher les 3 agents, accomplir tous les objectifs.
 
 ## Nouveautés v10 — Usines avancées, nouvelles villes et admin étendu 🏭
 

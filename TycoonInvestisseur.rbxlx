@@ -219,6 +219,11 @@ local TYPES_BATIMENTS = {
 	-- v10 : usines avancees (production plus rentable)
 	{nom = "Raffinerie", prix = 1500000, revenu = 6000, couleur = Color3.fromRGB(200, 130, 60), largeur = 20, profondeur = 18, hauteur = 14},
 	{nom = "Usine high-tech", prix = 3500000, revenu = 12000, couleur = Color3.fromRGB(120, 220, 240), largeur = 20, profondeur = 18, hauteur = 16},
+	-- v11 : centre d'affaires (indices 36 a 39)
+	{nom = "Palais des congres", prix = 6000000, revenu = 20000, couleur = Color3.fromRGB(210, 170, 240), largeur = 22, profondeur = 20, hauteur = 20},
+	{nom = "Banque d'investissement", prix = 10000000, revenu = 35000, couleur = Color3.fromRGB(150, 200, 255), largeur = 22, profondeur = 20, hauteur = 28},
+	{nom = "Megapole de cristal", prix = 18000000, revenu = 52000, couleur = Color3.fromRGB(180, 240, 255), largeur = 24, profondeur = 22, hauteur = 55},
+	{nom = "Tour Infinity", prix = 30000000, revenu = 80000, couleur = Color3.fromRGB(255, 190, 240), largeur = 24, profondeur = 24, hauteur = 70},
 }
 
 local SPECIALES = {
@@ -291,6 +296,9 @@ local etatMonde = {
 	prochaineEnchere = PERIODE_ENCHERE,
 	prochaineFiscalite = PERIODE_FISCALITE,
 }
+
+-- v11 : actualite economique du moment (diffusee dans le bandeau du client)
+local actusDuMoment = "Bienvenue ! Investis, construis et deviens le plus grand magnat de la ville."
 
 -- ============================================================ DataStores
 local okMagasin, magasin = pcall(function()
@@ -924,6 +932,35 @@ local function decorerBatiment(donnees, modele, t, pos, hauteur, largeur, profon
 		partie("BulleTech", Vector3.new(1.4, 1.4, 1.4), CFrame.new(base + Vector3.new(largeur / 4, hauteur + hauteur * 0.4 + 6.6, 0)), Color3.fromRGB(120, 255, 240), Enum.Material.Neon)
 		partie("BandeTech", Vector3.new(largeur * 0.85, 0.8, 0.3), CFrame.new(facade + Vector3.new(0, hauteur * 0.6, 0.15)), Color3.fromRGB(120, 255, 240), Enum.Material.Neon)
 		partie("BandeTech2", Vector3.new(largeur * 0.85, 0.8, 0.3), CFrame.new(facade + Vector3.new(0, hauteur * 0.3, 0.15)), Color3.fromRGB(120, 255, 240), Enum.Material.Neon)
+	elseif typeI == 36 then
+		-- v11 Palais des congres : dome, sphere neon et drapeaux
+		partie("DomeCongres", Vector3.new(largeur * 0.7, 6, profondeur * 0.7), CFrame.new(base + Vector3.new(0, hauteur + 3, 0)), Color3.fromRGB(230, 220, 250), Enum.Material.SmoothPlastic)
+		partie("SphereCongres", Vector3.new(4, 4, 4), CFrame.new(base + Vector3.new(0, hauteur + 7.5, 0)), Color3.fromRGB(240, 200, 255), Enum.Material.Neon)
+		for i = -1, 1 do
+			partie("DrapeauCongres" .. i, Vector3.new(0.2, 5, 0.2), CFrame.new(base + Vector3.new(i * largeur / 2.6, hauteur + 2.5, profondeur / 2 + 2)), Color3.fromRGB(200, 200, 210), Enum.Material.Metal)
+		end
+		partie("BandeCongres", Vector3.new(largeur * 0.8, 1, 0.3), CFrame.new(facade + Vector3.new(0, hauteur - 1.5, 0.15)), Color3.fromRGB(220, 160, 255), Enum.Material.Neon)
+	elseif typeI == 37 then
+		-- v11 Banque d'investissement : colonnes de marbre + coffre geant
+		for i = -2, 2 do
+			partie("ColonneBanque" .. i, Vector3.new(1.6, hauteur, 1.6), CFrame.new(base + Vector3.new(i * largeur / 3, hauteur / 2, profondeur / 2 + 1)), Color3.fromRGB(230, 230, 240), Enum.Material.Marble)
+		end
+		partie("CoffreBanque", Vector3.new(6, 6, 6), CFrame.new(base + Vector3.new(0, 3, 0)), Color3.fromRGB(120, 140, 160), Enum.Material.Metal)
+		partie("SymboleDollar", Vector3.new(3, 3, 0.4), CFrame.new(facade + Vector3.new(0, hauteur * 0.6, 0.3)), Color3.fromRGB(255, 220, 90), Enum.Material.Neon)
+		partie("AntenneBanque", Vector3.new(0.3, 5, 0.3), CFrame.new(base + Vector3.new(0, hauteur + 2.5, 0)), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
+	elseif typeI == 38 then
+		-- v11 Megapole de cristal : cristaux geants au sommet
+		partie("Cristal1", Vector3.new(3, 10, 3), CFrame.new(base + Vector3.new(-largeur / 4, hauteur + 4, 0)) * CFrame.Angles(0, 0, math.rad(12)), Color3.fromRGB(160, 240, 255), Enum.Material.Neon)
+		partie("Cristal2", Vector3.new(2.4, 7, 2.4), CFrame.new(base + Vector3.new(largeur / 4, hauteur + 3, 0)) * CFrame.Angles(0, 0, math.rad(-15)), Color3.fromRGB(200, 250, 255), Enum.Material.Neon)
+		partie("AnneauCristal", Vector3.new(largeur * 1.1, 0.8, profondeur * 1.1), CFrame.new(base + Vector3.new(0, hauteur * 0.75, 0)), Color3.fromRGB(140, 220, 255), Enum.Material.Neon)
+		partie("BaseCristal", Vector3.new(largeur * 0.9, 1.2, profondeur * 0.9), CFrame.new(base + Vector3.new(0, 0.6, 0)), Color3.fromRGB(120, 200, 240), Enum.Material.Glass)
+	elseif typeI == 39 then
+		-- v11 Tour Infinity : sections tournantes et pointe laser
+		partie("SectionInf1", Vector3.new(largeur * 0.6, hauteur * 0.3, profondeur * 0.6), CFrame.new(base + Vector3.new(0, hauteur * 0.55, 0)) * CFrame.Angles(0, math.rad(25), 0), Color3.fromRGB(255, 210, 245), Enum.Material.Glass)
+		partie("SectionInf2", Vector3.new(largeur * 0.45, hauteur * 0.25, profondeur * 0.45), CFrame.new(base + Vector3.new(0, hauteur * 0.85, 0)) * CFrame.Angles(0, math.rad(-20), 0), Color3.fromRGB(255, 170, 230), Enum.Material.Neon)
+		partie("PointeInfinity", Vector3.new(1, 8, 1), CFrame.new(base + Vector3.new(0, hauteur + 4, 0)), Color3.fromRGB(255, 220, 250), Enum.Material.Neon)
+		partie("BouleInfinity", Vector3.new(2.4, 2.4, 2.4), CFrame.new(base + Vector3.new(0, hauteur + 9, 0)), Color3.fromRGB(255, 150, 220), Enum.Material.Neon)
+		partie("EntreeInfinity", Vector3.new(largeur * 0.5, 5, 0.4), CFrame.new(facade + Vector3.new(0, 2.5, 0.2)), Color3.fromRGB(255, 200, 240), Enum.Material.Glass)
 	elseif typeI >= 14 then
 		-- Batiments de luxe : colonnes dorees + boule doree au sommet
 		for dx = -1, 1, 2 do
@@ -2463,6 +2500,8 @@ task.spawn(function()
 				pretes = pretes,
 				meteo = etatMonde.meteo and etatMonde.meteo.type or "clair",
 				proprietes = proprietes,
+				-- v11 : actualite economique
+				actus = actusDuMoment,
 			})
 		end
 	end
@@ -2651,7 +2690,10 @@ local function chargerJoueur(joueur)
 		bourse = {},
 		-- v9 : entreprises possedees et peche
 		entreprises = {},
-		peche = {dernier = 0, total = 0, record = 0}}
+		peche = {dernier = 0, total = 0, record = 0},
+		-- v11 : agents immobiliers et objectifs de progression
+		agents = {},
+		objectifs = {}}
 
 	if magasin then
 		local ok, resultat = pcall(function()
@@ -2677,6 +2719,9 @@ local function chargerJoueur(joueur)
 			-- v9 : entreprises et peche
 			donnees.entreprises = resultat.entreprises or {}
 			donnees.peche = resultat.peche or {dernier = 0, total = 0, record = 0}
+			-- v11 : agents immobiliers et objectifs
+			donnees.agents = resultat.agents or {}
+			donnees.objectifs = resultat.objectifs or {}
 			donnees.sauvegarde = resultat
 		end
 	end
@@ -2796,6 +2841,9 @@ local function sauvegarder(joueur)
 			-- v9 : entreprises et peche
 			entreprises = d.entreprises or {},
 			peche = d.peche or {dernier = 0, total = 0, record = 0},
+			-- v11 : agents immobiliers et objectifs
+			agents = d.agents or {},
+			objectifs = d.objectifs or {},
 		})
 	end)
 	if magasinClassement then
@@ -6921,6 +6969,349 @@ RemoteAdmin.OnServerInvoke = function(joueur, action)
 	return invokeAdminOrigine(joueur, action)
 end
 -- fin v10
+
+-- ============================================================ v11 : centre d'affaires, agents immobiliers, objectifs, meteorites
+-- Note : les types 36 a 39 sont declares dans TYPES_BATIMENTS et decorees dans decorerBatiment.
+
+-- 1) AGENTS IMMOBILIERS : embauche des agents qui encaissent les loyers automatiquement
+local AGENTS_MODELES = {
+	{nom = "Stagiaire", prix = 25000, intervalle = 45},
+	{nom = "Agent junior", prix = 150000, intervalle = 30},
+	{nom = "Courtier d'elite", prix = 600000, intervalle = 15},
+}
+
+local function compterBatiments(joueur, niveauMin)
+	local total = 0
+	for _, donnees in ipairs(parcelles) do
+		if donnees.etat == "possede" and donnees.proprietaire == joueur
+			and donnees.typeIndex and donnees.typeIndex >= 1
+			and (not niveauMin or (donnees.niveau or 1) >= niveauMin) then
+			total = total + 1
+		end
+	end
+	return total
+end
+
+-- 2) OBJECTIFS DE PROGRESSION : 10 objectifs avec recompenses reclamerales
+local OBJECTIFS = {
+	{nom = "Premiere acquisition", desc = "Acheter ton premier batiment", recompense = 5000, xp = 25,
+		verif = function(d) return (d.stats.totalDepense or 0) > 0 end},
+	{nom = "Premiere fortune", desc = "Collecter 10 000 $ de loyers", recompense = 10000, xp = 30,
+		verif = function(d) return (d.stats.totalCollecte or 0) >= 10000 end},
+	{nom = "Petit patrimoine", desc = "Posseder 5 batiments", recompense = 20000, xp = 40,
+		verif = function(d, joueur) return compterBatiments(joueur) >= 5 end},
+	{nom = "Millionnaire", desc = "Atteindre 1 000 000 $", recompense = 50000, xp = 60,
+		verif = function(d) return (d.argent or 0) >= 1000000 end},
+	{nom = "En pleine croissance", desc = "Ameliorer un batiment au niveau 5", recompense = 30000, xp = 50,
+		verif = function(d, joueur) return compterBatiments(joueur, 5) >= 1 end},
+	{nom = "Marchand habile", desc = "Revendre un batiment", recompense = 15000, xp = 30,
+		verif = function(d) return (d.stats.totalRevente or 0) > 0 or #(d.historiqueVentes or {}) >= 1 end},
+	{nom = "Investisseur en bourse", desc = "Acheter une action en bourse", recompense = 25000, xp = 40,
+		verif = function(d)
+			for _, a in pairs(d.bourse or {}) do
+				if (a.n or 0) > 0 then
+					return true
+				end
+			end
+			return false
+		end},
+	{nom = "Homme d'affaires", desc = "Terminer un contrat immobilier", recompense = 60000, xp = 80,
+		verif = function(d)
+			local c = d.contrats or {}
+			return (c.numero or 0) >= 1 and (c.fini or c.termine)
+		end},
+	{nom = "Pecheur confirme", desc = "Attraper 10 poissons", recompense = 30000, xp = 40,
+		verif = function(d) return ((d.peche or {}).total or 0) >= 10 end},
+	{nom = "Magnat de l'immobilier", desc = "Atteindre 10 000 000 $", recompense = 200000, xp = 150,
+		verif = function(d) return (d.argent or 0) >= 10000000 end},
+}
+
+local function verifierObjectifs(joueur)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return
+	end
+	d.objectifs = d.objectifs or {}
+	for i, modele in ipairs(OBJECTIFS) do
+		if not d.objectifs[i] and modele.verif(d, joueur) then
+			d.objectifs[i] = "pret"
+			notifier(joueur, "Objectif accompli : " .. modele.nom .. " ! Reclame " .. formatMontant(modele.recompense) .. " $ dans le panneau Objectifs.", true)
+		end
+	end
+end
+
+-- boucle qui verifie les objectifs toutes les 5 secondes
+task.spawn(function()
+	while true do
+		task.wait(5)
+		for _, joueur in ipairs(Players:GetPlayers()) do
+			verifierObjectifs(joueur)
+		end
+	end
+end)
+
+-- boucle des agents : encaissent les loyers prets a leur rythme
+task.spawn(function()
+	while true do
+		task.wait(5)
+		for _, joueur in ipairs(Players:GetPlayers()) do
+			local d = obtenirDonnees(joueur)
+			if d and d.agents then
+				local total = 0
+				local nbCollectes = 0
+				for i, modele in ipairs(AGENTS_MODELES) do
+					if d.agents[i] then
+						d.agentsDernier = d.agentsDernier or {}
+						if os.clock() - (d.agentsDernier[i] or 0) >= modele.intervalle then
+							d.agentsDernier[i] = os.clock()
+							for _, donnees in ipairs(parcelles) do
+								if donnees.etat == "possede" and donnees.proprietaire == joueur and (donnees.loyer or 0) >= 1 then
+									local montant = math.floor(donnees.loyer)
+									donnees.loyer = donnees.loyer - montant
+									total = total + montant
+									nbCollectes = nbCollectes + 1
+								end
+							end
+						end
+					end
+				end
+				if total > 0 then
+					definirArgent(joueur, d.argent + total)
+					d.stats.totalCollecte = (d.stats.totalCollecte or 0) + total
+					notifier(joueur, "Tes agents ont encaisse " .. nbCollectes .. " loyer(s) : +" .. formatMontant(total) .. " $ !", true)
+				end
+			end
+		end
+	end
+end)
+
+-- action "agents" et "objectifs" ajoutees au remote Progression
+local invokeProgressionV10 = RemoteProgression.OnServerInvoke
+RemoteProgression.OnServerInvoke = function(joueur, action, argument)
+	if action == "agents" then
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return {ok = false, message = "Erreur, reessaie dans un instant."}
+		end
+		d.agents = d.agents or {}
+		if argument then
+			local idx = tonumber(argument)
+			local modele = idx and AGENTS_MODELES[idx]
+			if not modele then
+				return {ok = false, message = "Agent inconnu."}
+			end
+			if d.agents[idx] then
+				return {ok = false, message = "Tu possedes deja cet agent !"}
+			end
+			if (d.argent or 0) < modele.prix then
+				return {ok = false, message = "Il te manque " .. formatMontant(modele.prix - d.argent) .. " $ !"}
+			end
+			definirArgent(joueur, d.argent - modele.prix)
+			d.agents[idx] = true
+			d.agentsDernier = d.agentsDernier or {}
+			d.agentsDernier[idx] = os.clock()
+			if enregistrerJournal then
+				enregistrerJournal(joueur, "Agent embauche : " .. modele.nom)
+			end
+			return {ok = true, message = modele.nom .. " embauche ! Il encaisse tes loyers toutes les " .. modele.intervalle .. " s."}
+		end
+		local liste = {}
+		for i, modele in ipairs(AGENTS_MODELES) do
+			table.insert(liste, {nom = modele.nom, prix = modele.prix, intervalle = modele.intervalle, possede = d.agents[i] == true})
+		end
+		return {ok = true, agents = liste}
+	elseif action == "objectifs" then
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return {ok = false, message = "Erreur, reessaie dans un instant."}
+		end
+		d.objectifs = d.objectifs or {}
+		if argument then
+			local idx = tonumber(argument)
+			local modele = idx and OBJECTIFS[idx]
+			if not modele then
+				return {ok = false, message = "Objectif inconnu."}
+			end
+			if d.objectifs[idx] == "reclame" then
+				return {ok = false, message = "Recompense deja reclamee !"}
+			end
+			if d.objectifs[idx] ~= "pret" then
+				return {ok = false, message = "Objectif pas encore accompli !"}
+			end
+			d.objectifs[idx] = "reclame"
+			definirArgent(joueur, d.argent + modele.recompense)
+			if gagnerXP then
+				gagnerXP(joueur, modele.xp)
+			end
+			if enregistrerJournal then
+				enregistrerJournal(joueur, "Objectif reclame : " .. modele.nom)
+			end
+			return {ok = true, message = "+" .. formatMontant(modele.recompense) .. " $ (+" .. modele.xp .. " XP) !"}
+		end
+		verifierObjectifs(joueur)
+		local liste = {}
+		for i, modele in ipairs(OBJECTIFS) do
+			table.insert(liste, {nom = modele.nom, desc = modele.desc, recompense = modele.recompense, etat = d.objectifs[i] or "encours"})
+		end
+		return {ok = true, objectifs = liste}
+	end
+	return invokeProgressionV10(joueur, action, argument)
+end
+
+-- 3) PLUIE DE METEORITES : evenement collectif toutes les 6 minutes
+local TweenServiceMeteores = game:GetService("TweenService")
+local function notifierTout(texte)
+	for _, joueur in ipairs(Players:GetPlayers()) do
+		notifier(joueur, texte, true)
+	end
+end
+
+local function lancerPluieMeteores()
+	if #Players:GetPlayers() == 0 then
+		return
+	end
+	notifierTout("Une pluie de meteorites traverse le ciel ! Attrape-les avant qu'elles ne s'evanouissent !")
+	for i = 1, 6 do
+		task.spawn(function()
+			local x = math.random(-140, 270)
+			local z = math.random(-230, 240)
+			local valeur = math.random(2000, 9000)
+			local meteore = Instance.new("Part")
+			meteore.Name = "Meteore"
+			meteore.Anchored = true
+			meteore.CanCollide = false
+			meteore.Size = Vector3.new(2.4, 2.4, 2.4)
+			meteore.Color = Color3.fromRGB(255, math.random(110, 170), 60)
+			meteore.Material = Enum.Material.Neon
+			meteore.Shape = Enum.PartType.Ball
+			meteore.CFrame = CFrame.new(x, 180, z)
+			meteore.Parent = ville
+			local lumiere = Instance.new("PointLight")
+			lumiere.Color = Color3.fromRGB(255, 150, 60)
+			lumiere.Range = 18
+			lumiere.Brightness = 3
+			lumiere.Parent = meteore
+			local duree = math.random(4, 7)
+			TweenServiceMeteores:Create(meteore, TweenInfo.new(duree, Enum.EasingStyle.Linear), {CFrame = CFrame.new(x, 2, z)}):Play()
+			local attrape = false
+			meteore.Touched:Connect(function(toucheur)
+				if attrape then
+					return
+				end
+				local perso = toucheur and toucheur.Parent
+				local humain = perso and perso:FindFirstChildOfClass("Humanoid")
+				if not humain then
+					return
+				end
+				local joueur = Players:GetPlayerFromCharacter(perso)
+				if not joueur then
+					return
+				end
+				attrape = true
+				local d = obtenirDonnees(joueur)
+				if d then
+					definirArgent(joueur, d.argent + valeur)
+					if gagnerXP then
+						gagnerXP(joueur, 25)
+					end
+					notifier(joueur, "Meteore attrape : +" .. formatMontant(valeur) .. " $ (+25 XP) !", true)
+				end
+				meteore:Destroy()
+			end)
+			game:GetService("Debris"):AddItem(meteore, duree + 20)
+		end)
+		task.wait(0.6)
+	end
+end
+
+task.spawn(function()
+	while true do
+		task.wait(360)
+		lancerPluieMeteores()
+	end
+end)
+
+-- 4) BANDEAU D'ACTUALITES ECONOMIQUES : le serveur fait tourner les gros titres
+local ACTUS_ECO = {
+	"Le marche immobilier flambe : les vendeurs se frottent les mains !",
+	"La bourse des quartiers ouvre : une action bien placee vaut mieux qu'un matelas.",
+	"Le maire annonce la construction du Centre d'affaires a l'est de la ville.",
+	"Rumeur : une pluie de meteorites est prevue dans le secteur...",
+	"Les loyers du quartier des Loisirs explosent grace a la Grande Roue.",
+	"Les touristes se ruent sur la ville : bon moment pour collectionner !",
+	"Le desert attire les prospecteurs : les cristaux valent de l'or.",
+	"L'aeroport recrute : la boutique d'avion rapporte gros aux investisseurs.",
+	"Les usines tournent a plein regime : la production se vend cher.",
+	"Conseil du jour : embauche un agent immobilier pour encaisser a ta place !",
+}
+task.spawn(function()
+	local indexActu = 0
+	while true do
+		task.wait(45)
+		indexActu = indexActu % #ACTUS_ECO + 1
+		actusDuMoment = ACTUS_ECO[indexActu]
+	end
+end)
+
+-- 5) CENTRE D'AFFAIRES : esplanade a l'est avec les 4 nouveaux batiments (parcelles 75 a 78)
+local plateauAffaires = creerPartie(Vector3.new(120, 2, 90), Vector3.new(330, -0.5, 0), Color3.fromRGB(72, 80, 98), Enum.Material.Concrete)
+plateauAffaires.Name = "PlateauAffaires"
+creerPartie(Vector3.new(120, 0.2, 12), Vector3.new(330, 0.2, 50), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+-- bordures neon de l'esplanade
+for _, cote in ipairs({{-60, 0}, {60, 0}}) do
+	creerPartie(Vector3.new(1, 1.2, 90), Vector3.new(330 + cote[1], 1.2, cote[2]), Color3.fromRGB(120, 180, 255), Enum.Material.Neon)
+end
+for _, cote in ipairs({{-45, 0}, {45, 0}}) do
+	creerPartie(Vector3.new(120, 1.2, 1), Vector3.new(330, 1.2, cote[2] + cote[1]), Color3.fromRGB(120, 180, 255), Enum.Material.Neon)
+end
+-- statues decoratives de taureaux (symbole de la bourse)
+for i = -1, 1, 2 do
+	local socleStatue = creerPartie(Vector3.new(4, 1, 4), Vector3.new(330 + i * 40, 1.5, 55), Color3.fromRGB(100, 105, 120), Enum.Material.Marble)
+	creerPartie(Vector3.new(2.2, 2.6, 4.4), Vector3.new(330 + i * 40, 3.3, 55), Color3.fromRGB(190, 150, 70), Enum.Material.Metal)
+	socleStatue.Name = "SocleStatue"
+end
+creerParcelleAvancee(75, Vector3.new(310, 0, -30), {typeIndex = 36, socleCouleur = Color3.fromRGB(150, 170, 210)})
+creerParcelleAvancee(76, Vector3.new(310, 0, 30), {typeIndex = 19, socleCouleur = Color3.fromRGB(150, 170, 210)})
+creerParcelleAvancee(77, Vector3.new(350, 0, -30), {typeIndex = 37, socleCouleur = Color3.fromRGB(150, 170, 210)})
+creerParcelleAvancee(78, Vector3.new(350, 0, 30), {typeIndex = 39, socleCouleur = Color3.fromRGB(150, 170, 210)})
+
+-- teleporteurs ville <-> centre d'affaires
+creerTeleporteur(Vector3.new(0, 0.4, 95), Vector3.new(330, 4, 55), "Aller au Centre d'affaires", Color3.fromRGB(120, 180, 255))
+creerTeleporteur(Vector3.new(330, 0.4, 58), Vector3.new(0, 4, 90), "Retour en ville", Color3.fromRGB(120, 180, 255))
+
+-- 6) nouvelles commandes admin : meteore, agents, objectifs
+local invokeAdminV10 = RemoteAdmin.OnServerInvoke
+RemoteAdmin.OnServerInvoke = function(joueur, action)
+	if isAdmin(joueur) then
+		local d = obtenirDonnees(joueur)
+		if d then
+			if action == "meteore" then
+				lancerPluieMeteores()
+				return {ok = true, message = "Pluie de meteorites lancee !"}
+			elseif action == "agents" then
+				d.agents = d.agents or {}
+				d.agentsDernier = d.agentsDernier or {}
+				for i in ipairs(AGENTS_MODELES) do
+					d.agents[i] = true
+					d.agentsDernier[i] = 0
+				end
+				return {ok = true, message = "Les 3 agents immobiliers sont embauches gratuitement !"}
+			elseif action == "objectifs" then
+				d.objectifs = d.objectifs or {}
+				local marques = 0
+				for i in ipairs(OBJECTIFS) do
+					if not d.objectifs[i] then
+						d.objectifs[i] = "pret"
+						marques = marques + 1
+					end
+				end
+				return {ok = true, message = marques .. " objectifs marques comme accomplis !"}
+			end
+		end
+	end
+	return invokeAdminV10(joueur, action)
+end
+-- fin v11
 ]]></ProtectedString>
       </Properties>
     </Item>
@@ -9264,7 +9655,7 @@ end)
 local RemoteAdmin = remotes:WaitForChild("Admin")
 local boutonAdmin = creerBouton("Admin", UDim2.new(0, 12, 1, -448), Color3.fromRGB(180, 60, 60))
 boutonAdmin.Visible = false
-local cadreAdmin, titreAdmin = creerCadre(380, 540)
+local cadreAdmin, titreAdmin = creerCadre(380, 730)
 titreAdmin.Text = "PANNEAU ADMIN"
 table.insert(cadres, cadreAdmin)
 local texteAdminInfo = Instance.new("TextLabel")
@@ -9478,6 +9869,294 @@ for _, pos in ipairs({
 	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
 end
 -- fin v10
+
+-- ============================================================ v11 : centre d'affaires, agents immobiliers, objectifs, actualites
+-- mini-carte : parcelles 75 a 78 (centre d'affaires a l'est)
+for _, pos in ipairs({
+	Vector3.new(310, 0, -30), Vector3.new(310, 0, 30),
+	Vector3.new(350, 0, -30), Vector3.new(350, 0, 30),
+}) do
+	table.insert(POS_PARCELLES, pos)
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+
+-- bandeau d'actualites economiques sous le bandeau principal
+local bandeauActus = Instance.new("Frame")
+bandeauActus.AnchorPoint = Vector2.new(0.5, 0)
+bandeauActus.Position = UDim2.new(0.5, 0, 0, 46)
+bandeauActus.Size = UDim2.new(0, 480, 0, 26)
+bandeauActus.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+bandeauActus.BackgroundTransparency = 0.25
+bandeauActus.BorderSizePixel = 0
+bandeauActus.Parent = gui
+arrondir(bandeauActus, 8)
+
+local labelActus = Instance.new("TextLabel")
+labelActus.Size = UDim2.new(1, -20, 1, 0)
+labelActus.Position = UDim2.new(0, 10, 0, 0)
+labelActus.BackgroundTransparency = 1
+labelActus.TextColor3 = Color3.fromRGB(255, 220, 130)
+labelActus.TextSize = 13
+labelActus.Font = Enum.Font.Gotham
+labelActus.TextTruncate = Enum.TextTruncate.AtEnd
+labelActus.Text = "Actualites : bienvenue dans la ville !"
+labelActus.Parent = bandeauActus
+
+RemoteInfoMonde.OnClientEvent:Connect(function(info)
+	if info and info.actus then
+		labelActus.Text = "Actu : " .. tostring(info.actus)
+	end
+end)
+
+-- boutons de la colonne droite
+local boutonAgents = creerBouton("Agents", UDim2.new(1, -122, 1, -368), Color3.fromRGB(120, 90, 180))
+local boutonObjectifs = creerBouton("Objectifs", UDim2.new(1, -122, 1, -408), Color3.fromRGB(50, 150, 120))
+
+-- ---------- panneau Agents immobiliers ----------
+local cadreAgents, titreAgents = creerCadre(400, 360)
+titreAgents.Text = "AGENTS IMMOBILIERS"
+table.insert(cadres, cadreAgents)
+
+local rafraichirAgents -- declare d'abord (utilise dans les boutons ci-dessous)
+local rafraichirObjectifs
+
+local texteAgentsIntro = Instance.new("TextLabel")
+texteAgentsIntro.Size = UDim2.new(1, -30, 0, 44)
+texteAgentsIntro.Position = UDim2.new(0, 15, 0, 42)
+texteAgentsIntro.BackgroundTransparency = 1
+texteAgentsIntro.TextColor3 = Color3.fromRGB(200, 205, 220)
+texteAgentsIntro.TextSize = 13
+texteAgentsIntro.Font = Enum.Font.Gotham
+texteAgentsIntro.TextWrapped = true
+texteAgentsIntro.Text = "Embauche des agents : ils encaissent automatiquement tous tes loyers prets, meme quand tu es loin !"
+texteAgentsIntro.Parent = cadreAgents
+
+local rangeesAgents = {}
+for i = 1, 3 do
+	local rangee = Instance.new("Frame")
+	rangee.Size = UDim2.new(1, -30, 0, 70)
+	rangee.Position = UDim2.new(0, 15, 0, 96 + (i - 1) * 78)
+	rangee.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+	rangee.BorderSizePixel = 0
+	rangee.Parent = cadreAgents
+	arrondir(rangee, 10)
+
+	local nomAgent = Instance.new("TextLabel")
+	nomAgent.Size = UDim2.new(1, -16, 0, 26)
+	nomAgent.Position = UDim2.new(0, 8, 0, 4)
+	nomAgent.BackgroundTransparency = 1
+	nomAgent.TextColor3 = Color3.fromRGB(255, 255, 255)
+	nomAgent.TextSize = 15
+	nomAgent.Font = Enum.Font.GothamBold
+	nomAgent.TextXAlignment = Enum.TextXAlignment.Left
+	nomAgent.Text = "Agent"
+	nomAgent.Parent = rangee
+
+	local descAgent = Instance.new("TextLabel")
+	descAgent.Size = UDim2.new(1, -186, 0, 34)
+	descAgent.Position = UDim2.new(0, 8, 0, 30)
+	descAgent.BackgroundTransparency = 1
+	descAgent.TextColor3 = Color3.fromRGB(170, 175, 190)
+	descAgent.TextSize = 12
+	descAgent.Font = Enum.Font.Gotham
+	descAgent.TextWrapped = true
+	descAgent.TextXAlignment = Enum.TextXAlignment.Left
+	descAgent.Text = ""
+	descAgent.Parent = rangee
+
+	local boutonEmbaucher = Instance.new("TextButton")
+	boutonEmbaucher.Size = UDim2.new(0, 170, 0, 32)
+	boutonEmbaucher.Position = UDim2.new(1, -178, 0, 19)
+	boutonEmbaucher.BackgroundColor3 = Color3.fromRGB(120, 90, 180)
+	boutonEmbaucher.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boutonEmbaucher.TextSize = 13
+	boutonEmbaucher.Font = Enum.Font.GothamBold
+	boutonEmbaucher.Text = "Embaucher"
+	boutonEmbaucher.Parent = rangee
+	arrondir(boutonEmbaucher, 8)
+
+	boutonEmbaucher.MouseButton1Click:Connect(function()
+		local bon, reponse = pcall(function()
+			return RemoteProgression:InvokeServer("agents", i)
+		end)
+		if bon and reponse then
+			afficherNotification(reponse.message or "", reponse.ok)
+			rafraichirAgents()
+		end
+	end)
+
+	rangeesAgents[i] = {nom = nomAgent, desc = descAgent, bouton = boutonEmbaucher}
+end
+
+rafraichirAgents = function()
+	local bon, reponse = pcall(function()
+		return RemoteProgression:InvokeServer("agents")
+	end)
+	if bon and reponse and reponse.agents then
+		for i, infoAgent in ipairs(reponse.agents) do
+			local rangee = rangeesAgents[i]
+			if rangee then
+				rangee.nom.Text = infoAgent.nom
+				rangee.desc.Text = "Encaisse tous tes loyers toutes les " .. infoAgent.intervalle .. " s"
+				if infoAgent.possede then
+					rangee.bouton.Text = "Embauche"
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(60, 150, 80)
+				else
+					rangee.bouton.Text = formatMontant(infoAgent.prix) .. " $"
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(120, 90, 180)
+				end
+			end
+		end
+	end
+end
+
+boutonAgents.MouseButton1Click:Connect(function()
+	basculer(cadreAgents)
+	rafraichirAgents()
+end)
+
+-- ---------- panneau Objectifs de progression ----------
+local cadreObjectifs, titreObjectifs = creerCadre(440, 470)
+titreObjectifs.Text = "OBJECTIFS DE PROGRESSION"
+table.insert(cadres, cadreObjectifs)
+
+local listeObjectifs = Instance.new("ScrollingFrame")
+listeObjectifs.Size = UDim2.new(1, -24, 1, -60)
+listeObjectifs.Position = UDim2.new(0, 12, 0, 50)
+listeObjectifs.BackgroundTransparency = 1
+listeObjectifs.BorderSizePixel = 0
+listeObjectifs.ScrollBarThickness = 6
+listeObjectifs.AutomaticCanvasSize = Enum.AutomaticSize.Y
+listeObjectifs.Parent = cadreObjectifs
+
+local dispositionObjectifs = Instance.new("UIListLayout")
+dispositionObjectifs.Padding = UDim.new(0, 8)
+dispositionObjectifs.Parent = listeObjectifs
+
+local rangeesObjectifs = {}
+for i = 1, 10 do
+	local carte = Instance.new("Frame")
+	carte.Size = UDim2.new(1, -8, 0, 64)
+	carte.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+	carte.BorderSizePixel = 0
+	carte.Parent = listeObjectifs
+	arrondir(carte, 10)
+
+	local nomObjectif = Instance.new("TextLabel")
+	nomObjectif.Size = UDim2.new(1, -180, 0, 22)
+	nomObjectif.Position = UDim2.new(0, 8, 0, 4)
+	nomObjectif.BackgroundTransparency = 1
+	nomObjectif.TextColor3 = Color3.fromRGB(255, 220, 130)
+	nomObjectif.TextSize = 14
+	nomObjectif.Font = Enum.Font.GothamBold
+	nomObjectif.TextXAlignment = Enum.TextXAlignment.Left
+	nomObjectif.Text = "Objectif " .. i
+	nomObjectif.Parent = carte
+
+	local descObjectif = Instance.new("TextLabel")
+	descObjectif.Size = UDim2.new(1, -180, 0, 32)
+	descObjectif.Position = UDim2.new(0, 8, 0, 26)
+	descObjectif.BackgroundTransparency = 1
+	descObjectif.TextColor3 = Color3.fromRGB(180, 185, 200)
+	descObjectif.TextSize = 12
+	descObjectif.Font = Enum.Font.Gotham
+	descObjectif.TextWrapped = true
+	descObjectif.TextXAlignment = Enum.TextXAlignment.Left
+	descObjectif.Text = ""
+	descObjectif.Parent = carte
+
+	local boutonReclamer = Instance.new("TextButton")
+	boutonReclamer.Size = UDim2.new(0, 160, 0, 34)
+	boutonReclamer.Position = UDim2.new(1, -168, 0, 15)
+	boutonReclamer.BackgroundColor3 = Color3.fromRGB(50, 150, 120)
+	boutonReclamer.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boutonReclamer.TextSize = 12
+	boutonReclamer.Font = Enum.Font.GothamBold
+	boutonReclamer.Text = ""
+	boutonReclamer.Parent = carte
+	arrondir(boutonReclamer, 8)
+
+	boutonReclamer.MouseButton1Click:Connect(function()
+		local bon, reponse = pcall(function()
+			return RemoteProgression:InvokeServer("objectifs", i)
+		end)
+		if bon and reponse then
+			afficherNotification(reponse.message or "", reponse.ok)
+			rafraichirObjectifs()
+		end
+	end)
+
+	rangeesObjectifs[i] = {nom = nomObjectif, desc = descObjectif, bouton = boutonReclamer}
+end
+
+rafraichirObjectifs = function()
+	local bon, reponse = pcall(function()
+		return RemoteProgression:InvokeServer("objectifs")
+	end)
+	if bon and reponse and reponse.objectifs then
+		for i, infoObjectif in ipairs(reponse.objectifs) do
+			local rangee = rangeesObjectifs[i]
+			if rangee then
+				rangee.nom.Text = infoObjectif.nom .. " (+" .. formatMontant(infoObjectif.recompense) .. " $)"
+				rangee.desc.Text = infoObjectif.desc or ""
+				if infoObjectif.etat == "reclame" then
+					rangee.bouton.Text = "Reclame"
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(70, 80, 95)
+				elseif infoObjectif.etat == "pret" then
+					rangee.bouton.Text = "RECLAMER !"
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(240, 170, 40)
+				else
+					rangee.bouton.Text = "En cours..."
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(60, 70, 85)
+				end
+			end
+		end
+	end
+end
+
+boutonObjectifs.MouseButton1Click:Connect(function()
+	basculer(cadreObjectifs)
+	rafraichirObjectifs()
+end)
+
+-- ---------- raccourcis Telephone (rangee supplementaire) ----------
+local boutonTelAgents = Instance.new("TextButton")
+boutonTelAgents.Size = UDim2.new(0.5, -18, 0, 44)
+boutonTelAgents.Position = UDim2.new(0, 12, 0, 394)
+boutonTelAgents.BackgroundColor3 = Color3.fromRGB(120, 90, 180)
+boutonTelAgents.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonTelAgents.TextSize = 13
+boutonTelAgents.Font = Enum.Font.GothamBold
+boutonTelAgents.Text = "Agents"
+boutonTelAgents.Parent = cadreTelephone
+arrondir(boutonTelAgents, 10)
+boutonTelAgents.MouseButton1Click:Connect(function()
+	cadreTelephone.Visible = false
+	basculer(cadreAgents)
+	rafraichirAgents()
+end)
+
+local boutonTelObjectifs = Instance.new("TextButton")
+boutonTelObjectifs.Size = UDim2.new(0.5, -18, 0, 44)
+boutonTelObjectifs.Position = UDim2.new(0.5, 6, 0, 394)
+boutonTelObjectifs.BackgroundColor3 = Color3.fromRGB(50, 150, 120)
+boutonTelObjectifs.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonTelObjectifs.TextSize = 13
+boutonTelObjectifs.Font = Enum.Font.GothamBold
+boutonTelObjectifs.Text = "Objectifs"
+boutonTelObjectifs.Parent = cadreTelephone
+arrondir(boutonTelObjectifs, 10)
+boutonTelObjectifs.MouseButton1Click:Connect(function()
+	cadreTelephone.Visible = false
+	basculer(cadreObjectifs)
+	rafraichirObjectifs()
+end)
+-- fin v11
+
+-- ============================================================ v11 : nouvelles commandes du panneau Admin
+boutonAdminAction("Pluie de meteorites", "meteore", 548, Color3.fromRGB(230, 130, 50))
+boutonAdminAction("Embaucher mes 3 agents", "agents", 604, Color3.fromRGB(120, 90, 180))
+boutonAdminAction("Accomplir tous les objectifs", "objectifs", 660, Color3.fromRGB(50, 150, 120))
 ]]></ProtectedString>
       </Properties>
     </Item>

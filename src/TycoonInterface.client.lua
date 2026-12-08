@@ -2325,7 +2325,7 @@ end)
 local RemoteAdmin = remotes:WaitForChild("Admin")
 local boutonAdmin = creerBouton("Admin", UDim2.new(0, 12, 1, -448), Color3.fromRGB(180, 60, 60))
 boutonAdmin.Visible = false
-local cadreAdmin, titreAdmin = creerCadre(380, 540)
+local cadreAdmin, titreAdmin = creerCadre(380, 730)
 titreAdmin.Text = "PANNEAU ADMIN"
 table.insert(cadres, cadreAdmin)
 local texteAdminInfo = Instance.new("TextLabel")
@@ -2539,3 +2539,291 @@ for _, pos in ipairs({
 	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
 end
 -- fin v10
+
+-- ============================================================ v11 : centre d'affaires, agents immobiliers, objectifs, actualites
+-- mini-carte : parcelles 75 a 78 (centre d'affaires a l'est)
+for _, pos in ipairs({
+	Vector3.new(310, 0, -30), Vector3.new(310, 0, 30),
+	Vector3.new(350, 0, -30), Vector3.new(350, 0, 30),
+}) do
+	table.insert(POS_PARCELLES, pos)
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+
+-- bandeau d'actualites economiques sous le bandeau principal
+local bandeauActus = Instance.new("Frame")
+bandeauActus.AnchorPoint = Vector2.new(0.5, 0)
+bandeauActus.Position = UDim2.new(0.5, 0, 0, 46)
+bandeauActus.Size = UDim2.new(0, 480, 0, 26)
+bandeauActus.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+bandeauActus.BackgroundTransparency = 0.25
+bandeauActus.BorderSizePixel = 0
+bandeauActus.Parent = gui
+arrondir(bandeauActus, 8)
+
+local labelActus = Instance.new("TextLabel")
+labelActus.Size = UDim2.new(1, -20, 1, 0)
+labelActus.Position = UDim2.new(0, 10, 0, 0)
+labelActus.BackgroundTransparency = 1
+labelActus.TextColor3 = Color3.fromRGB(255, 220, 130)
+labelActus.TextSize = 13
+labelActus.Font = Enum.Font.Gotham
+labelActus.TextTruncate = Enum.TextTruncate.AtEnd
+labelActus.Text = "Actualites : bienvenue dans la ville !"
+labelActus.Parent = bandeauActus
+
+RemoteInfoMonde.OnClientEvent:Connect(function(info)
+	if info and info.actus then
+		labelActus.Text = "Actu : " .. tostring(info.actus)
+	end
+end)
+
+-- boutons de la colonne droite
+local boutonAgents = creerBouton("Agents", UDim2.new(1, -122, 1, -368), Color3.fromRGB(120, 90, 180))
+local boutonObjectifs = creerBouton("Objectifs", UDim2.new(1, -122, 1, -408), Color3.fromRGB(50, 150, 120))
+
+-- ---------- panneau Agents immobiliers ----------
+local cadreAgents, titreAgents = creerCadre(400, 360)
+titreAgents.Text = "AGENTS IMMOBILIERS"
+table.insert(cadres, cadreAgents)
+
+local rafraichirAgents -- declare d'abord (utilise dans les boutons ci-dessous)
+local rafraichirObjectifs
+
+local texteAgentsIntro = Instance.new("TextLabel")
+texteAgentsIntro.Size = UDim2.new(1, -30, 0, 44)
+texteAgentsIntro.Position = UDim2.new(0, 15, 0, 42)
+texteAgentsIntro.BackgroundTransparency = 1
+texteAgentsIntro.TextColor3 = Color3.fromRGB(200, 205, 220)
+texteAgentsIntro.TextSize = 13
+texteAgentsIntro.Font = Enum.Font.Gotham
+texteAgentsIntro.TextWrapped = true
+texteAgentsIntro.Text = "Embauche des agents : ils encaissent automatiquement tous tes loyers prets, meme quand tu es loin !"
+texteAgentsIntro.Parent = cadreAgents
+
+local rangeesAgents = {}
+for i = 1, 3 do
+	local rangee = Instance.new("Frame")
+	rangee.Size = UDim2.new(1, -30, 0, 70)
+	rangee.Position = UDim2.new(0, 15, 0, 96 + (i - 1) * 78)
+	rangee.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+	rangee.BorderSizePixel = 0
+	rangee.Parent = cadreAgents
+	arrondir(rangee, 10)
+
+	local nomAgent = Instance.new("TextLabel")
+	nomAgent.Size = UDim2.new(1, -16, 0, 26)
+	nomAgent.Position = UDim2.new(0, 8, 0, 4)
+	nomAgent.BackgroundTransparency = 1
+	nomAgent.TextColor3 = Color3.fromRGB(255, 255, 255)
+	nomAgent.TextSize = 15
+	nomAgent.Font = Enum.Font.GothamBold
+	nomAgent.TextXAlignment = Enum.TextXAlignment.Left
+	nomAgent.Text = "Agent"
+	nomAgent.Parent = rangee
+
+	local descAgent = Instance.new("TextLabel")
+	descAgent.Size = UDim2.new(1, -186, 0, 34)
+	descAgent.Position = UDim2.new(0, 8, 0, 30)
+	descAgent.BackgroundTransparency = 1
+	descAgent.TextColor3 = Color3.fromRGB(170, 175, 190)
+	descAgent.TextSize = 12
+	descAgent.Font = Enum.Font.Gotham
+	descAgent.TextWrapped = true
+	descAgent.TextXAlignment = Enum.TextXAlignment.Left
+	descAgent.Text = ""
+	descAgent.Parent = rangee
+
+	local boutonEmbaucher = Instance.new("TextButton")
+	boutonEmbaucher.Size = UDim2.new(0, 170, 0, 32)
+	boutonEmbaucher.Position = UDim2.new(1, -178, 0, 19)
+	boutonEmbaucher.BackgroundColor3 = Color3.fromRGB(120, 90, 180)
+	boutonEmbaucher.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boutonEmbaucher.TextSize = 13
+	boutonEmbaucher.Font = Enum.Font.GothamBold
+	boutonEmbaucher.Text = "Embaucher"
+	boutonEmbaucher.Parent = rangee
+	arrondir(boutonEmbaucher, 8)
+
+	boutonEmbaucher.MouseButton1Click:Connect(function()
+		local bon, reponse = pcall(function()
+			return RemoteProgression:InvokeServer("agents", i)
+		end)
+		if bon and reponse then
+			afficherNotification(reponse.message or "", reponse.ok)
+			rafraichirAgents()
+		end
+	end)
+
+	rangeesAgents[i] = {nom = nomAgent, desc = descAgent, bouton = boutonEmbaucher}
+end
+
+rafraichirAgents = function()
+	local bon, reponse = pcall(function()
+		return RemoteProgression:InvokeServer("agents")
+	end)
+	if bon and reponse and reponse.agents then
+		for i, infoAgent in ipairs(reponse.agents) do
+			local rangee = rangeesAgents[i]
+			if rangee then
+				rangee.nom.Text = infoAgent.nom
+				rangee.desc.Text = "Encaisse tous tes loyers toutes les " .. infoAgent.intervalle .. " s"
+				if infoAgent.possede then
+					rangee.bouton.Text = "Embauche"
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(60, 150, 80)
+				else
+					rangee.bouton.Text = formatMontant(infoAgent.prix) .. " $"
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(120, 90, 180)
+				end
+			end
+		end
+	end
+end
+
+boutonAgents.MouseButton1Click:Connect(function()
+	basculer(cadreAgents)
+	rafraichirAgents()
+end)
+
+-- ---------- panneau Objectifs de progression ----------
+local cadreObjectifs, titreObjectifs = creerCadre(440, 470)
+titreObjectifs.Text = "OBJECTIFS DE PROGRESSION"
+table.insert(cadres, cadreObjectifs)
+
+local listeObjectifs = Instance.new("ScrollingFrame")
+listeObjectifs.Size = UDim2.new(1, -24, 1, -60)
+listeObjectifs.Position = UDim2.new(0, 12, 0, 50)
+listeObjectifs.BackgroundTransparency = 1
+listeObjectifs.BorderSizePixel = 0
+listeObjectifs.ScrollBarThickness = 6
+listeObjectifs.AutomaticCanvasSize = Enum.AutomaticSize.Y
+listeObjectifs.Parent = cadreObjectifs
+
+local dispositionObjectifs = Instance.new("UIListLayout")
+dispositionObjectifs.Padding = UDim.new(0, 8)
+dispositionObjectifs.Parent = listeObjectifs
+
+local rangeesObjectifs = {}
+for i = 1, 10 do
+	local carte = Instance.new("Frame")
+	carte.Size = UDim2.new(1, -8, 0, 64)
+	carte.BackgroundColor3 = Color3.fromRGB(35, 38, 48)
+	carte.BorderSizePixel = 0
+	carte.Parent = listeObjectifs
+	arrondir(carte, 10)
+
+	local nomObjectif = Instance.new("TextLabel")
+	nomObjectif.Size = UDim2.new(1, -180, 0, 22)
+	nomObjectif.Position = UDim2.new(0, 8, 0, 4)
+	nomObjectif.BackgroundTransparency = 1
+	nomObjectif.TextColor3 = Color3.fromRGB(255, 220, 130)
+	nomObjectif.TextSize = 14
+	nomObjectif.Font = Enum.Font.GothamBold
+	nomObjectif.TextXAlignment = Enum.TextXAlignment.Left
+	nomObjectif.Text = "Objectif " .. i
+	nomObjectif.Parent = carte
+
+	local descObjectif = Instance.new("TextLabel")
+	descObjectif.Size = UDim2.new(1, -180, 0, 32)
+	descObjectif.Position = UDim2.new(0, 8, 0, 26)
+	descObjectif.BackgroundTransparency = 1
+	descObjectif.TextColor3 = Color3.fromRGB(180, 185, 200)
+	descObjectif.TextSize = 12
+	descObjectif.Font = Enum.Font.Gotham
+	descObjectif.TextWrapped = true
+	descObjectif.TextXAlignment = Enum.TextXAlignment.Left
+	descObjectif.Text = ""
+	descObjectif.Parent = carte
+
+	local boutonReclamer = Instance.new("TextButton")
+	boutonReclamer.Size = UDim2.new(0, 160, 0, 34)
+	boutonReclamer.Position = UDim2.new(1, -168, 0, 15)
+	boutonReclamer.BackgroundColor3 = Color3.fromRGB(50, 150, 120)
+	boutonReclamer.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boutonReclamer.TextSize = 12
+	boutonReclamer.Font = Enum.Font.GothamBold
+	boutonReclamer.Text = ""
+	boutonReclamer.Parent = carte
+	arrondir(boutonReclamer, 8)
+
+	boutonReclamer.MouseButton1Click:Connect(function()
+		local bon, reponse = pcall(function()
+			return RemoteProgression:InvokeServer("objectifs", i)
+		end)
+		if bon and reponse then
+			afficherNotification(reponse.message or "", reponse.ok)
+			rafraichirObjectifs()
+		end
+	end)
+
+	rangeesObjectifs[i] = {nom = nomObjectif, desc = descObjectif, bouton = boutonReclamer}
+end
+
+rafraichirObjectifs = function()
+	local bon, reponse = pcall(function()
+		return RemoteProgression:InvokeServer("objectifs")
+	end)
+	if bon and reponse and reponse.objectifs then
+		for i, infoObjectif in ipairs(reponse.objectifs) do
+			local rangee = rangeesObjectifs[i]
+			if rangee then
+				rangee.nom.Text = infoObjectif.nom .. " (+" .. formatMontant(infoObjectif.recompense) .. " $)"
+				rangee.desc.Text = infoObjectif.desc or ""
+				if infoObjectif.etat == "reclame" then
+					rangee.bouton.Text = "Reclame"
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(70, 80, 95)
+				elseif infoObjectif.etat == "pret" then
+					rangee.bouton.Text = "RECLAMER !"
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(240, 170, 40)
+				else
+					rangee.bouton.Text = "En cours..."
+					rangee.bouton.BackgroundColor3 = Color3.fromRGB(60, 70, 85)
+				end
+			end
+		end
+	end
+end
+
+boutonObjectifs.MouseButton1Click:Connect(function()
+	basculer(cadreObjectifs)
+	rafraichirObjectifs()
+end)
+
+-- ---------- raccourcis Telephone (rangee supplementaire) ----------
+local boutonTelAgents = Instance.new("TextButton")
+boutonTelAgents.Size = UDim2.new(0.5, -18, 0, 44)
+boutonTelAgents.Position = UDim2.new(0, 12, 0, 394)
+boutonTelAgents.BackgroundColor3 = Color3.fromRGB(120, 90, 180)
+boutonTelAgents.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonTelAgents.TextSize = 13
+boutonTelAgents.Font = Enum.Font.GothamBold
+boutonTelAgents.Text = "Agents"
+boutonTelAgents.Parent = cadreTelephone
+arrondir(boutonTelAgents, 10)
+boutonTelAgents.MouseButton1Click:Connect(function()
+	cadreTelephone.Visible = false
+	basculer(cadreAgents)
+	rafraichirAgents()
+end)
+
+local boutonTelObjectifs = Instance.new("TextButton")
+boutonTelObjectifs.Size = UDim2.new(0.5, -18, 0, 44)
+boutonTelObjectifs.Position = UDim2.new(0.5, 6, 0, 394)
+boutonTelObjectifs.BackgroundColor3 = Color3.fromRGB(50, 150, 120)
+boutonTelObjectifs.TextColor3 = Color3.fromRGB(255, 255, 255)
+boutonTelObjectifs.TextSize = 13
+boutonTelObjectifs.Font = Enum.Font.GothamBold
+boutonTelObjectifs.Text = "Objectifs"
+boutonTelObjectifs.Parent = cadreTelephone
+arrondir(boutonTelObjectifs, 10)
+boutonTelObjectifs.MouseButton1Click:Connect(function()
+	cadreTelephone.Visible = false
+	basculer(cadreObjectifs)
+	rafraichirObjectifs()
+end)
+-- fin v11
+
+-- ============================================================ v11 : nouvelles commandes du panneau Admin
+boutonAdminAction("Pluie de meteorites", "meteore", 548, Color3.fromRGB(230, 130, 50))
+boutonAdminAction("Embaucher mes 3 agents", "agents", 604, Color3.fromRGB(120, 90, 180))
+boutonAdminAction("Accomplir tous les objectifs", "objectifs", 660, Color3.fromRGB(50, 150, 120))
