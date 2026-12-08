@@ -167,6 +167,9 @@ local etatMonde = {
 -- v11 : actualite economique du moment (diffusee dans le bandeau du client)
 local actusDuMoment = "Bienvenue ! Investis, construis et deviens le plus grand magnat de la ville."
 
+-- v12 : vote de la ville en cours (diffuse aux clients pour le panneau de vote)
+local voteActuel = nil
+
 -- ============================================================ DataStores
 local okMagasin, magasin = pcall(function()
 	return DataStoreService:GetDataStore("TycoonInvestisseur_V1")
@@ -250,6 +253,9 @@ end
 local function isAdmin(joueur)
 	return joueur:GetAttribute("Admin") == true
 end
+
+-- v12 : declaration avancee (utilisee dans multiplicateurRevenu, definie plus bas)
+local quartiersParIndex
 
 local function multiplicateurRevenu(donnees)
 	local mult = 1
@@ -348,6 +354,20 @@ local function multiplicateurRevenu(donnees)
 	end
 	if etatMonde.evenementSaison and os.clock() < etatMonde.evenementSaison.expire then
 		mult = mult * etatMonde.evenementSaison.mult
+	end
+	-- v12 : montre doree du marche noir (+5 % de loyer permanent)
+	local propMult = donnees.proprietaire and donneesJoueurs[donnees.proprietaire.UserId]
+	if propMult and propMult.marcheNoir and propMult.marcheNoir.montre then
+		mult = mult * 1.05
+	end
+	-- v12 : le cirque anime le quartier (+25 % de loyer)
+	if etatMonde.cirque and os.clock() < etatMonde.cirque.expire
+		and quartiersParIndex(donnees.index) == etatMonde.cirque.quartier then
+		mult = mult * 1.25
+	end
+	-- v12 : bonus gagne au vote de la ville
+	if etatMonde.voteBonus and os.clock() < etatMonde.voteBonus then
+		mult = mult * 2
 	end
 	return mult
 end
@@ -527,7 +547,7 @@ end
 
 -- ============================================================ v5 : vraie forme des batiments
 -- v8 : district d'une parcelle (pour la decoration signature et la bourse)
-local function quartiersParIndex(index)
+quartiersParIndex = function(index)
 	if not index then
 		return nil
 	end
@@ -2369,6 +2389,8 @@ task.spawn(function()
 				proprietes = proprietes,
 				-- v11 : actualite economique
 				actus = actusDuMoment,
+				-- v12 : vote de la ville
+				vote = voteActuel,
 			})
 		end
 	end
@@ -2560,7 +2582,10 @@ local function chargerJoueur(joueur)
 		peche = {dernier = 0, total = 0, record = 0},
 		-- v11 : agents immobiliers et objectifs de progression
 		agents = {},
-		objectifs = {}}
+		objectifs = {},
+		-- v12 : records de course et achats du marche noir
+		course = {meilleur = 0, courses = 0},
+		marcheNoir = {}}
 
 	if magasin then
 		local ok, resultat = pcall(function()
@@ -2589,6 +2614,9 @@ local function chargerJoueur(joueur)
 			-- v11 : agents immobiliers et objectifs
 			donnees.agents = resultat.agents or {}
 			donnees.objectifs = resultat.objectifs or {}
+			-- v12 : records de course et marche noir
+			donnees.course = resultat.course or {meilleur = 0, courses = 0}
+			donnees.marcheNoir = resultat.marcheNoir or {}
 			donnees.sauvegarde = resultat
 		end
 	end
@@ -2711,6 +2739,9 @@ local function sauvegarder(joueur)
 			-- v11 : agents immobiliers et objectifs
 			agents = d.agents or {},
 			objectifs = d.objectifs or {},
+			-- v12 : records de course et marche noir
+			course = d.course or {meilleur = 0, courses = 0},
+			marcheNoir = d.marcheNoir or {},
 		})
 	end)
 	if magasinClassement then
@@ -7179,3 +7210,559 @@ RemoteAdmin.OnServerInvoke = function(joueur, action)
 	return invokeAdminV10(joueur, action)
 end
 -- fin v11
+
+-- ============================================================ v12 : circuit de course, marche noir, cirque, dividendes, vote de la ville
+
+-- 1) CIRCUIT DE COURSE : 5 checkpoints + retour a la ligne de depart
+local POS_CHECKPOINTS = {
+	Vector3.new(-125, 1, -60),
+	Vector3.new(-125, 1, 40),
+	Vector3.new(0, 1, 92),
+	Vector3.new(125, 1, 40),
+	Vector3.new(125, 1, -60),
+}
+local POSITION_DEPART = Vector3.new(0, 1, -110)
+local coursesEnCours = {}
+
+-- ligne de depart / arrivee
+local ligneDepart = Instance.new("Part")
+ligneDepart.Name = "LigneDepart"
+ligneDepart.Anchored = true
+ligneDepart.Size = Vector3.new(14, 0.3, 6)
+ligneDepart.Color = Color3.fromRGB(240, 240, 240)
+ligneDepart.Material = Enum.Material.Neon
+ligneDepart.CFrame = CFrame.new(POSITION_DEPART + Vector3.new(0, 0.2, 0))
+ligneDepart.Parent = ville
+
+local portique = Instance.new("Part")
+portique.Anchored = true
+portique.Size = Vector3.new(1, 10, 1)
+portique.Color = Color3.fromRGB(220, 60, 60)
+portique.Material = Enum.Material.Metal
+portique.CFrame = CFrame.new(POSITION_DEPART + Vector3.new(0, 5, -3))
+portique.Parent = ville
+local banniereDepart = Instance.new("Part")
+banniereDepart.Anchored = true
+banniereDepart.Size = Vector3.new(10, 2.4, 0.3)
+banniereDepart.Color = Color3.fromRGB(50, 200, 90)
+banniereDepart.Material = Enum.Material.Neon
+banniereDepart.CFrame = CFrame.new(POSITION_DEPART + Vector3.new(0, 9, -3))
+banniereDepart.Parent = ville
+
+local promptDepart = Instance.new("ProximityPrompt")
+promptDepart.ObjectText = "Circuit de course"
+promptDepart.ActionText = "Commencer la course (E)"
+promptDepart.KeyboardKeyCode = Enum.KeyCode.E
+promptDepart.HoldDuration = 0.3
+promptDepart.MaxActivationDistance = 10
+promptDepart.RequiresLineOfSight = false
+promptDepart.Parent = ligneDepart
+
+-- checkpoints neon
+for i, pos in ipairs(POS_CHECKPOINTS) do
+	local cp = Instance.new("Part")
+	cp.Name = "Checkpoint" .. i
+	cp.Anchored = true
+	cp.CanCollide = false
+	cp.Size = Vector3.new(10, 6, 1)
+	cp.Color = Color3.fromRGB(255, 200, 60)
+	cp.Material = Enum.Material.Neon
+	cp.Transparency = 0.45
+	cp.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
+	cp.Parent = ville
+	local numero = Instance.new("BillboardGui")
+	numero.Size = UDim2.new(0, 60, 0, 40)
+	numero.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+	numero.AlwaysOnTop = true
+	numero.Adornee = cp
+	numero.Parent = cp
+	local texte = Instance.new("TextLabel")
+	texte.Size = UDim2.new(1, 0, 1, 0)
+	texte.BackgroundTransparency = 1
+	texte.TextColor3 = Color3.fromRGB(255, 220, 90)
+	texte.TextSize = 22
+	texte.Font = Enum.Font.GothamBold
+	texte.Text = "CP " .. i
+	texte.Parent = numero
+	cp.Touched:Connect(function(toucheur)
+		local perso = toucheur and toucheur.Parent
+		local joueur = perso and Players:GetPlayerFromCharacter(perso)
+		if not joueur then
+			return
+		end
+		local etat = coursesEnCours[joueur.UserId]
+		if etat and etat.etape == i then
+			etat.etape = i + 1
+			if etat.etape > #POS_CHECKPOINTS then
+				notifier(joueur, "Dernier checkpoint ! Sprint jusqu'a la ligne de depart !", true)
+			else
+				notifier(joueur, "Checkpoint " .. i .. "/" .. #POS_CHECKPOINTS .. " ! Continue !", true)
+			end
+		end
+	end)
+end
+
+promptDepart.Triggered:Connect(function(joueur)
+	local etat = coursesEnCours[joueur.UserId]
+	if etat then
+		if etat.etape > #POS_CHECKPOINTS then
+			local temps = os.clock() - etat.debut
+			coursesEnCours[joueur.UserId] = nil
+			local d = obtenirDonnees(joueur)
+			if d then
+				d.course = d.course or {meilleur = 0, courses = 0}
+				d.course.courses = (d.course.courses or 0) + 1
+				local recompense
+				if temps < 60 then
+					recompense = 25000
+				elseif temps < 90 then
+					recompense = 15000
+				else
+					recompense = 8000
+				end
+				if (d.course.meilleur or 0) == 0 or temps < d.course.meilleur then
+					d.course.meilleur = math.floor(temps)
+					recompense = recompense + 10000
+					notifier(joueur, "NOUVEAU RECORD ! Course en " .. string.format("%.1f", temps) .. " s : +" .. formatMontant(recompense) .. " $ (+40 XP) !", true)
+				else
+					notifier(joueur, "Course terminee en " .. string.format("%.1f", temps) .. " s : +" .. formatMontant(recompense) .. " $ (+40 XP) !", true)
+				end
+				definirArgent(joueur, d.argent + recompense)
+				if gagnerXP then
+					gagnerXP(joueur, 40)
+				end
+				if enregistrerJournal then
+					enregistrerJournal(joueur, "Course : " .. string.format("%.1f", temps) .. " s")
+				end
+			end
+		else
+			notifier(joueur, "Course deja en cours ! Checkpoint suivant : " .. etat.etape .. "/" .. #POS_CHECKPOINTS .. ".", false)
+		end
+		return
+	end
+	coursesEnCours[joueur.UserId] = {etape = 1, debut = os.clock()}
+	notifier(joueur, "Course lancee ! File au checkpoint 1, a l'ouest de la ville !", true)
+end)
+
+-- abandon automatique apres 4 minutes
+task.spawn(function()
+	while true do
+		task.wait(15)
+		for userId, etat in pairs(coursesEnCours) do
+			if os.clock() - etat.debut > 240 then
+				coursesEnCours[userId] = nil
+				local joueur = Players:GetPlayerByUserId(userId)
+				if joueur then
+					notifier(joueur, "Course abandonnee (trop lente). Reviens tenter ta chance !", false)
+				end
+			end
+		end
+	end
+end)
+
+-- 2) MARCHE NOIR : un receleur vend des objets rares dans sa ruelle
+local STAND_NOIR = Vector3.new(-128, 0, 100)
+local ruelleNoire = Instance.new("Model")
+ruelleNoire.Name = "MarcheNoir"
+ruelleNoire.Parent = ville
+local solNoir = Instance.new("Part")
+solNoir.Anchored = true
+solNoir.Size = Vector3.new(16, 0.4, 12)
+solNoir.Color = Color3.fromRGB(35, 35, 40)
+solNoir.Material = Enum.Material.Slate
+solNoir.CFrame = CFrame.new(STAND_NOIR + Vector3.new(0, 0.2, 0))
+solNoir.Parent = ruelleNoire
+local comptoir = Instance.new("Part")
+comptoir.Anchored = true
+comptoir.Size = Vector3.new(10, 3, 2)
+comptoir.Color = Color3.fromRGB(70, 55, 45)
+comptoir.Material = Enum.Material.Wood
+comptoir.CFrame = CFrame.new(STAND_NOIR + Vector3.new(0, 1.9, -3))
+comptoir.Parent = ruelleNoire
+local toitNoir = Instance.new("Part")
+toitNoir.Anchored = true
+toitNoir.Size = Vector3.new(12, 0.4, 7)
+toitNoir.Color = Color3.fromRGB(50, 30, 60)
+toitNoir.Material = Enum.Material.Fabric
+toitNoir.CFrame = CFrame.new(STAND_NOIR + Vector3.new(0, 6, -1))
+toitNoir.Parent = ruelleNoire
+for i = -1, 1, 2 do
+	local poteau = Instance.new("Part")
+	poteau.Anchored = true
+	poteau.Size = Vector3.new(0.5, 6, 0.5)
+	poteau.Color = Color3.fromRGB(60, 45, 40)
+	poteau.Material = Enum.Material.Wood
+	poteau.CFrame = CFrame.new(STAND_NOIR + Vector3.new(i * 5.5, 3, 2))
+	poteau.Parent = ruelleNoire
+end
+local lanterne = Instance.new("Part")
+lanterne.Anchored = true
+lanterne.Size = Vector3.new(1, 1, 1)
+lanterne.Color = Color3.fromRGB(180, 80, 255)
+lanterne.Material = Enum.Material.Neon
+lanterne.CFrame = CFrame.new(STAND_NOIR + Vector3.new(0, 5.2, 1.5))
+lanterne.Parent = ruelleNoire
+local enseigneNoire = Instance.new("BillboardGui")
+enseigneNoire.Size = UDim2.new(0, 180, 0, 40)
+enseigneNoire.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
+enseigneNoire.AlwaysOnTop = true
+enseigneNoire.Adornee = lanterne
+enseigneNoire.Parent = lanterne
+local texteNoir = Instance.new("TextLabel")
+texteNoir.Size = UDim2.new(1, 0, 1, 0)
+texteNoir.BackgroundTransparency = 1
+texteNoir.TextColor3 = Color3.fromRGB(200, 120, 255)
+texteNoir.TextSize = 16
+texteNoir.Font = Enum.Font.GothamBold
+texteNoir.Text = "MARCHE NOIR (chuchote, c'est secret)"
+texteNoir.Parent = enseigneNoire
+
+local OBJETS_NOIRS = {
+	{cle = "aimant", nom = "Aimant a loyers", prix = 100000, desc = "Encaisse un loyer pour toi chaque minute, pour toujours."},
+	{cle = "montre", nom = "Montre doree", prix = 250000, desc = "+5 % de loyer sur TOUS tes batiments, pour toujours."},
+	{cle = "coffre", nom = "Coffre mysterieux", prix = 75000, desc = "Un pari ! Contient entre 10 000 $ et 200 000 $. A rejouer !"},
+}
+
+local function acheterMarcheNoir(joueur, modele)
+	local d = obtenirDonnees(joueur)
+	if not d then
+		return
+	end
+	d.marcheNoir = d.marcheNoir or {}
+	if modele.cle ~= "coffre" and d.marcheNoir[modele.cle] then
+		notifier(joueur, "Tu possedes deja : " .. modele.nom .. " !", false)
+		return
+	end
+	if (d.argent or 0) < modele.prix then
+		notifier(joueur, "Il te manque " .. formatMontant(modele.prix - d.argent) .. " $ ... reviens plus riche !", false)
+		return
+	end
+	definirArgent(joueur, d.argent - modele.prix)
+	if modele.cle == "aimant" then
+		d.marcheNoir.aimant = true
+		notifier(joueur, "Aimant a loyers achete ! Il encaisse un loyer pour toi chaque minute.", true)
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Marche noir : Aimant a loyers")
+		end
+	elseif modele.cle == "montre" then
+		d.marcheNoir.montre = true
+		notifier(joueur, "Montre doree achetee ! +5 % de loyer sur tous tes batiments, pour toujours !", true)
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Marche noir : Montre doree")
+		end
+	elseif modele.cle == "coffre" then
+		local gain = math.random(10000, 200000)
+		definirArgent(joueur, obtenirDonnees(joueur).argent + gain)
+		if gain >= 100000 then
+			notifier(joueur, "JACKPOT ! Le coffre contenait " .. formatMontant(gain) .. " $ !", true)
+		else
+			notifier(joueur, "Le coffre contenait " .. formatMontant(gain) .. " $. Rejoue, la chance tourne !", gain >= 75000)
+		end
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Marche noir : coffre ouvert (" .. formatMontant(gain) .. " $)")
+		end
+	end
+end
+
+for i, modeleNoir in ipairs(OBJETS_NOIRS) do
+	local etale = Instance.new("Part")
+	etale.Anchored = true
+	etale.Size = Vector3.new(2.6, 1.6, 2)
+	etale.Color = i == 1 and Color3.fromRGB(120, 160, 255) or (i == 2 and Color3.fromRGB(255, 215, 90) or Color3.fromRGB(180, 90, 255))
+	etale.Material = Enum.Material.Neon
+	etale.CFrame = CFrame.new(STAND_NOIR + Vector3.new(-3.4 + (i - 1) * 3.4, 4.2, -3))
+	etale.Parent = ruelleNoire
+	local fiche = Instance.new("BillboardGui")
+	fiche.Size = UDim2.new(0, 150, 0, 64)
+	fiche.StudsOffsetWorldSpace = Vector3.new(0, 2.4, 0)
+	fiche.AlwaysOnTop = true
+	fiche.Adornee = etale
+	fiche.Parent = etale
+	local texteFiche = Instance.new("TextLabel")
+	texteFiche.Size = UDim2.new(1, 0, 1, 0)
+	texteFiche.BackgroundTransparency = 1
+	texteFiche.TextColor3 = Color3.fromRGB(235, 235, 245)
+	texteFiche.TextSize = 11
+	texteFiche.Font = Enum.Font.Gotham
+	texteFiche.TextWrapped = true
+	texteFiche.Text = modeleNoir.nom .. "\n" .. formatMontant(modeleNoir.prix) .. " $"
+	texteFiche.Parent = fiche
+	local promptNoir = Instance.new("ProximityPrompt")
+	promptNoir.ObjectText = modeleNoir.nom
+	promptNoir.ActionText = "Acheter (" .. formatMontant(modeleNoir.prix) .. " $)"
+	promptNoir.KeyboardKeyCode = Enum.KeyCode.E
+	promptNoir.HoldDuration = 0.4
+	promptNoir.MaxActivationDistance = 9
+	promptNoir.RequiresLineOfSight = false
+	promptNoir.Parent = etale
+	promptNoir.Triggered:Connect(function(joueur)
+		acheterMarcheNoir(joueur, modeleNoir)
+	end)
+end
+
+-- boucle de l'aimant a loyers : encaisse un loyer par minute
+task.spawn(function()
+	while true do
+		task.wait(60)
+		for _, joueur in ipairs(Players:GetPlayers()) do
+			local d = obtenirDonnees(joueur)
+			if d and d.marcheNoir and d.marcheNoir.aimant then
+				for _, donnees in ipairs(parcelles) do
+					if donnees.etat == "possede" and donnees.proprietaire == joueur and (donnees.loyer or 0) >= 1 then
+						local montant = math.floor(donnees.loyer)
+						donnees.loyer = donnees.loyer - montant
+						definirArgent(joueur, obtenirDonnees(joueur).argent + montant)
+						d.stats.totalCollecte = (d.stats.totalCollecte or 0) + montant
+						notifier(joueur, "Aimant a loyers : +" .. formatMontant(montant) .. " $ collectes a distance !", true)
+						break
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- 3) CIRQUE ITINERANT : s'installe dans un quartier au hasard (+25 % de loyer, 3 min)
+local function installerCirque()
+	if #Players:GetPlayers() == 0 then
+		return
+	end
+	local district = DISTRITS_BOURSE[math.random(#DISTRITS_BOURSE)].nom
+	local cible = nil
+	for _, donnees in ipairs(parcelles) do
+		if quartiersParIndex(donnees.index) == district then
+			cible = donnees
+			break
+		end
+	end
+	if not cible then
+		return
+	end
+	if etatMonde.cirque and etatMonde.cirque.modele then
+		etatMonde.cirque.modele:Destroy()
+	end
+	local positionCirque = cible.position + Vector3.new(27, 0, 27)
+	local modeleCirque = Instance.new("Model")
+	modeleCirque.Name = "Cirque"
+	local tente = Instance.new("Part")
+	tente.Anchored = true
+	tente.Shape = Enum.PartType.Cylinder
+	tente.Size = Vector3.new(14, 18, 18)
+	tente.Color = Color3.fromRGB(220, 60, 60)
+	tente.Material = Enum.Material.Fabric
+	tente.CFrame = CFrame.new(positionCirque + Vector3.new(0, 7, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	tente.Parent = modeleCirque
+	local sommet = Instance.new("Part")
+	sommet.Anchored = true
+	sommet.Shape = Enum.PartType.Ball
+	sommet.Size = Vector3.new(3, 3, 3)
+	sommet.Color = Color3.fromRGB(250, 220, 90)
+	sommet.Material = Enum.Material.Neon
+	sommet.CFrame = CFrame.new(positionCirque + Vector3.new(0, 15, 0))
+	sommet.Parent = modeleCirque
+	local mat = Instance.new("Part")
+	mat.Anchored = true
+	mat.Size = Vector3.new(20, 0.3, 20)
+	mat.Color = Color3.fromRGB(240, 230, 200)
+	mat.Material = Enum.Material.Fabric
+	mat.CFrame = CFrame.new(positionCirque + Vector3.new(0, 0.2, 0))
+	mat.Parent = modeleCirque
+	local enseigneCirque = Instance.new("BillboardGui")
+	enseigneCirque.Size = UDim2.new(0, 170, 0, 36)
+	enseigneCirque.StudsOffsetWorldSpace = Vector3.new(0, 10, 0)
+	enseigneCirque.AlwaysOnTop = true
+	enseigneCirque.Adornee = sommet
+	enseigneCirque.Parent = sommet
+	local texteCirque = Instance.new("TextLabel")
+	texteCirque.Size = UDim2.new(1, 0, 1, 0)
+	texteCirque.BackgroundTransparency = 1
+	texteCirque.TextColor3 = Color3.fromRGB(255, 120, 120)
+	texteCirque.TextSize = 15
+	texteCirque.Font = Enum.Font.GothamBold
+	texteCirque.Text = "CIRQUE - " .. district
+	texteCirque.Parent = enseigneCirque
+	modeleCirque.Parent = ville
+	etatMonde.cirque = {quartier = district, expire = os.clock() + 180, modele = modeleCirque}
+	notifierTout("Le cirque s'installe dans le quartier " .. district .. " : +25 % de loyer pendant 3 minutes !")
+	task.delay(180, function()
+		if etatMonde.cirque and etatMonde.cirque.modele == modeleCirque then
+			modeleCirque:Destroy()
+			etatMonde.cirque = nil
+		end
+	end)
+end
+
+task.spawn(function()
+	while true do
+		task.wait(600)
+		installerCirque()
+	end
+end)
+
+-- 4) DIVIDENDES DE LA BOURSE : chaque action rapporte 0,4 % de sa base toutes les 2 minutes
+task.spawn(function()
+	while true do
+		task.wait(120)
+		for _, joueur in ipairs(Players:GetPlayers()) do
+			local d = obtenirDonnees(joueur)
+			if d and d.bourse then
+				local total = 0
+				for i, actionBourse in pairs(d.bourse) do
+					local dist = DISTRITS_BOURSE[i]
+					local n = tonumber(actionBourse and actionBourse.n) or 0
+					if dist and n > 0 then
+						total = total + math.floor(n * dist.base * 0.004)
+					end
+				end
+				if total > 0 then
+					definirArgent(joueur, d.argent + total)
+					notifier(joueur, "Dividendes de la bourse : +" .. formatMontant(total) .. " $ !", true)
+				end
+			end
+		end
+	end
+end)
+
+-- 5) VOTE DE LA VILLE : les joueurs choisissent un bonus collectif
+local function lancerPluieCoffres()
+	notifierTout("Des coffres cadeaux apparaissent dans la ville ! Cours les ouvrir !")
+	for i = 1, 8 do
+		local coffre = Instance.new("Part")
+		coffre.Name = "CoffreCadeau"
+		coffre.Anchored = true
+		coffre.Size = Vector3.new(2.4, 2, 1.6)
+		coffre.Color = Color3.fromRGB(255, 200, 60)
+		coffre.Material = Enum.Material.Wood
+		coffre.CFrame = CFrame.new(math.random(-130, 130), 1.4, math.random(-130, 90)) * CFrame.Angles(0, math.random() * 3, 0)
+		coffre.Parent = ville
+		local ruban = Instance.new("Part")
+		ruban.Anchored = true
+		ruban.Size = Vector3.new(0.5, 2.1, 1.7)
+		ruban.Color = Color3.fromRGB(230, 60, 90)
+		ruban.Material = Enum.Material.Neon
+		ruban.CFrame = coffre.CFrame
+		ruban.Parent = coffre
+		local ouvert = false
+		coffre.Touched:Connect(function(toucheur)
+			if ouvert then
+				return
+			end
+			local perso = toucheur and toucheur.Parent
+			local humain = perso and perso:FindFirstChildOfClass("Humanoid")
+			if not humain then
+				return
+			end
+			local joueur = Players:GetPlayerFromCharacter(perso)
+			if not joueur then
+				return
+			end
+			ouvert = true
+			local gain = math.random(5000, 30000)
+			local d = obtenirDonnees(joueur)
+			if d then
+				definirArgent(joueur, d.argent + gain)
+				if gagnerXP then
+					gagnerXP(joueur, 10)
+				end
+				notifier(joueur, "Coffre ouvert : +" .. formatMontant(gain) .. " $ !", true)
+			end
+			coffre:Destroy()
+		end)
+		game:GetService("Debris"):AddItem(coffre, 120)
+	end
+end
+
+local BONUS_VOTE = {
+	{nom = "Nuit des loyers x2 (3 min)", lancer = function()
+		etatMonde.voteBonus = os.clock() + 180
+	end},
+	{nom = "Pluie de 8 coffres cadeaux", lancer = function()
+		lancerPluieCoffres()
+	end},
+	{nom = "Averse de meteorites", lancer = function()
+		lancerPluieMeteores()
+	end},
+}
+
+local function demarrerVote()
+	if #Players:GetPlayers() == 0 then
+		return
+	end
+	if voteActuel and voteActuel.fin and os.clock() < voteActuel.fin and voteActuel.votes then
+		return
+	end
+	local a = math.random(#BONUS_VOTE)
+	local b = a
+	while b == a do
+		b = math.random(#BONUS_VOTE)
+	end
+	voteActuel = {options = {BONUS_VOTE[a].nom, BONUS_VOTE[b].nom}, fin = os.clock() + 90, votes = {0, 0}, votants = {}, idxA = a, idxB = b}
+	notifierTout("VOTE DE LA VILLE ! Ouvre le panneau de vote (en haut a droite) et choisis ton bonus !")
+	task.delay(92, function()
+		local voteCourant = voteActuel
+		if not voteCourant or not voteCourant.idxA then
+			return
+		end
+		local gagnant = (voteCourant.votes[1] or 0) >= (voteCourant.votes[2] or 0) and 1 or 2
+		local modele = BONUS_VOTE[gagnant == 1 and voteCourant.idxA or voteCourant.idxB]
+		voteActuel = {resultat = modele.nom, fin = os.clock() + 12}
+		notifierTout("Le vote est termine : " .. modele.nom .. " !")
+		modele.lancer()
+	end)
+end
+
+task.spawn(function()
+	while true do
+		task.wait(480)
+		demarrerVote()
+	end
+end)
+
+-- action "vote" ajoutee au remote Progression
+local invokeProgressionV11 = RemoteProgression.OnServerInvoke
+RemoteProgression.OnServerInvoke = function(joueur, action, argument)
+	if action == "vote" then
+		if not voteActuel or not voteActuel.votes then
+			return {ok = false, message = "Aucun vote en cours pour l'instant."}
+		end
+		if os.clock() >= voteActuel.fin then
+			return {ok = false, message = "Le vote est deja termine !"}
+		end
+		local choix = tonumber(argument)
+		if choix ~= 1 and choix ~= 2 then
+			return {ok = false, message = "Choix invalide."}
+		end
+		voteActuel.votants = voteActuel.votants or {}
+		if voteActuel.votants[joueur.UserId] then
+			return {ok = false, message = "Tu as deja vote !"}
+		end
+		voteActuel.votants[joueur.UserId] = true
+		voteActuel.votes[choix] = (voteActuel.votes[choix] or 0) + 1
+		return {ok = true, message = "Vote enregistre : " .. voteActuel.options[choix] .. " !"}
+	end
+	return invokeProgressionV11(joueur, action, argument)
+end
+
+-- 6) nouvelles commandes admin : cirque, vote, marche noir
+local invokeAdminV11 = RemoteAdmin.OnServerInvoke
+RemoteAdmin.OnServerInvoke = function(joueur, action)
+	if isAdmin(joueur) then
+		local d = obtenirDonnees(joueur)
+		if d then
+			if action == "cirque" then
+				installerCirque()
+				return {ok = true, message = "Le cirque arrive dans un quartier !"}
+			elseif action == "vote" then
+				demarrerVote()
+				return {ok = true, message = "Vote de la ville lance !"}
+			elseif action == "marchenoir" then
+				d.marcheNoir = d.marcheNoir or {}
+				d.marcheNoir.aimant = true
+				d.marcheNoir.montre = true
+				return {ok = true, message = "Aimant a loyers + Montre doree obtenus !"}
+			end
+		end
+	end
+	return invokeAdminV11(joueur, action)
+end
+-- fin v12

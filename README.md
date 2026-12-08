@@ -1,4 +1,4 @@
-# Tycoon Investisseur v11 🏢
+# Tycoon Investisseur v12 🏁
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,18 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v12 — Course, marché noir, cirque, dividendes et vote de la ville 🏁
+
+- **🏁 Circuit de course** : ligne de départ au sud de la ville, **5 checkpoints néon** à traverser dans l'ordre puis sprint retour ! Récompenses selon ton temps (jusqu'à **35 000 $ + 10 000 $ de bonus record**, +40 XP). Ton meilleur temps est sauvegardé.
+- **🕵️ Marché noir** : une ruelle secrète (sud-ouest, lanterne violette) où un receleur vend des objets rares :
+  - **Aimant à loyers** 100 000 $ — encaisse un loyer pour toi chaque minute, pour toujours
+  - **Montre dorée** 250 000 $ — +5 % de loyer sur TOUS tes bâtiments, pour toujours
+  - **Coffre mystérieux** 75 000 $ — un pari entre 10 000 $ et 200 000 $, à rejouer !
+- **🎪 Cirque itinérant** : toutes les 10 minutes, le cirque s'installe dans un quartier au hasard → **+25 % de loyer** dans ce quartier pendant 3 minutes.
+- **💰 Dividendes de bourse** : chaque action détenue rapporte **0,4 % de sa base toutes les 2 minutes**, automatiquement.
+- **🗳️ Vote de la ville** : toutes les 8 minutes, la ville vote (panneau en haut à droite) entre 3 bonus collectifs : *Nuit des loyers x2*, *Pluie de 8 coffres cadeaux* ou *Averse de météorites*. Le gagnant s'applique à tout le monde !
+- **⚙️ 3 nouvelles commandes admin** : installer le cirque, lancer un vote, objets du marché noir offerts.
 
 ## Nouveautés v11 — Centre d'affaires, agents immobiliers, objectifs et météorites 🏢
 

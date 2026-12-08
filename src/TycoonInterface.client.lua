@@ -2325,7 +2325,7 @@ end)
 local RemoteAdmin = remotes:WaitForChild("Admin")
 local boutonAdmin = creerBouton("Admin", UDim2.new(0, 12, 1, -448), Color3.fromRGB(180, 60, 60))
 boutonAdmin.Visible = false
-local cadreAdmin, titreAdmin = creerCadre(380, 730)
+local cadreAdmin, titreAdmin = creerCadre(380, 900)
 titreAdmin.Text = "PANNEAU ADMIN"
 table.insert(cadres, cadreAdmin)
 local texteAdminInfo = Instance.new("TextLabel")
@@ -2827,3 +2827,129 @@ end)
 boutonAdminAction("Pluie de meteorites", "meteore", 548, Color3.fromRGB(230, 130, 50))
 boutonAdminAction("Embaucher mes 3 agents", "agents", 604, Color3.fromRGB(120, 90, 180))
 boutonAdminAction("Accomplir tous les objectifs", "objectifs", 660, Color3.fromRGB(50, 150, 120))
+
+-- ============================================================ v12 : panneau de vote de la ville
+local cadreVote = Instance.new("Frame")
+cadreVote.AnchorPoint = Vector2.new(1, 0)
+cadreVote.Position = UDim2.new(1, -12, 0, 84)
+cadreVote.Size = UDim2.new(0, 240, 0, 150)
+cadreVote.BackgroundColor3 = Color3.fromRGB(30, 34, 44)
+cadreVote.BackgroundTransparency = 0.1
+cadreVote.BorderSizePixel = 0
+cadreVote.Visible = false
+cadreVote.Parent = gui
+arrondir(cadreVote, 12)
+
+local titreVote = Instance.new("TextLabel")
+titreVote.Size = UDim2.new(1, -16, 0, 26)
+titreVote.Position = UDim2.new(0, 8, 0, 6)
+titreVote.BackgroundTransparency = 1
+titreVote.TextColor3 = Color3.fromRGB(255, 220, 130)
+titreVote.TextSize = 15
+titreVote.Font = Enum.Font.GothamBold
+titreVote.Text = "VOTE DE LA VILLE"
+titreVote.Parent = cadreVote
+
+local labelTempsVote = Instance.new("TextLabel")
+labelTempsVote.Size = UDim2.new(1, -16, 0, 18)
+labelTempsVote.Position = UDim2.new(0, 8, 0, 30)
+labelTempsVote.BackgroundTransparency = 1
+labelTempsVote.TextColor3 = Color3.fromRGB(180, 185, 200)
+labelTempsVote.TextSize = 12
+labelTempsVote.Font = Enum.Font.Gotham
+labelTempsVote.Text = ""
+labelTempsVote.Parent = cadreVote
+
+local boutonsVote = {}
+for i = 1, 2 do
+	local boutonV = Instance.new("TextButton")
+	boutonV.Size = UDim2.new(1, -16, 0, 36)
+	boutonV.Position = UDim2.new(0, 8, 0, 54 + (i - 1) * 42)
+	boutonV.BackgroundColor3 = Color3.fromRGB(50, 120, 190)
+	boutonV.TextColor3 = Color3.fromRGB(255, 255, 255)
+	boutonV.TextSize = 12
+	boutonV.Font = Enum.Font.GothamBold
+	boutonV.TextWrapped = true
+	boutonV.Text = "Option " .. i
+	boutonV.Parent = cadreVote
+	arrondir(boutonV, 8)
+	boutonsVote[i] = boutonV
+	boutonV.MouseButton1Click:Connect(function()
+		local bon, reponse = pcall(function()
+			return RemoteProgression:InvokeServer("vote", i)
+		end)
+		if bon and reponse then
+			afficherNotification(reponse.message or "", reponse.ok)
+			if reponse.ok then
+				aDejaVote = true
+				for j, boutonJ in ipairs(boutonsVote) do
+					boutonJ.Active = false
+					boutonJ.AutoButtonColor = false
+					boutonJ.BackgroundColor3 = j == i and Color3.fromRGB(60, 160, 90) or Color3.fromRGB(60, 70, 85)
+				end
+			end
+		end
+	end)
+end
+
+local labelResultatVote = Instance.new("TextLabel")
+labelResultatVote.Size = UDim2.new(1, -16, 0, 36)
+labelResultatVote.Position = UDim2.new(0, 8, 0, 54)
+labelResultatVote.BackgroundTransparency = 1
+labelResultatVote.TextColor3 = Color3.fromRGB(120, 255, 170)
+labelResultatVote.TextSize = 14
+labelResultatVote.Font = Enum.Font.GothamBold
+labelResultatVote.TextWrapped = true
+labelResultatVote.Text = ""
+labelResultatVote.Visible = false
+labelResultatVote.Parent = cadreVote
+
+local aDejaVote = false
+RemoteInfoMonde.OnClientEvent:Connect(function(info)
+	if not info then
+		return
+	end
+	local vote = info.vote
+	if vote and vote.options and vote.fin then
+		local reste = vote.fin - os.clock()
+		if reste > 0 then
+			cadreVote.Visible = true
+			if vote.resultat then
+				-- resultat du vote affiche quelques secondes
+				labelResultatVote.Visible = true
+				labelTempsVote.Visible = false
+				for _, boutonV in ipairs(boutonsVote) do
+					boutonV.Visible = false
+				end
+				labelResultatVote.Text = "Gagnant : " .. tostring(vote.resultat)
+			else
+				labelResultatVote.Visible = false
+				labelTempsVote.Visible = true
+				labelTempsVote.Text = "Temps restant : " .. math.ceil(reste) .. " s"
+				for i, boutonV in ipairs(boutonsVote) do
+					boutonV.Visible = true
+					boutonV.Text = vote.options[i] or ("Option " .. i)
+					if not aDejaVote then
+						boutonV.Active = true
+						boutonV.AutoButtonColor = true
+						boutonV.BackgroundColor3 = Color3.fromRGB(50, 120, 190)
+					end
+				end
+			end
+			return
+		end
+	end
+	cadreVote.Visible = false
+	aDejaVote = false
+	for _, boutonV in ipairs(boutonsVote) do
+		boutonV.Active = true
+		boutonV.AutoButtonColor = true
+		boutonV.BackgroundColor3 = Color3.fromRGB(50, 120, 190)
+	end
+end)
+-- fin v12
+
+-- ============================================================ v12 : nouvelles commandes du panneau Admin
+boutonAdminAction("Installer le cirque", "cirque", 716, Color3.fromRGB(220, 90, 90))
+boutonAdminAction("Lancer un vote de ville", "vote", 772, Color3.fromRGB(50, 120, 190))
+boutonAdminAction("Objets du marche noir", "marchenoir", 828, Color3.fromRGB(150, 80, 220))
