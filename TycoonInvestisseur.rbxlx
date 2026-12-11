@@ -224,6 +224,11 @@ local TYPES_BATIMENTS = {
 	{nom = "Banque d'investissement", prix = 10000000, revenu = 35000, couleur = Color3.fromRGB(150, 200, 255), largeur = 22, profondeur = 20, hauteur = 28},
 	{nom = "Megapole de cristal", prix = 18000000, revenu = 52000, couleur = Color3.fromRGB(180, 240, 255), largeur = 24, profondeur = 22, hauteur = 55},
 	{nom = "Tour Infinity", prix = 30000000, revenu = 80000, couleur = Color3.fromRGB(255, 190, 240), largeur = 24, profondeur = 24, hauteur = 70},
+	-- v13 : reseau electrique et zone balneaire (indices 40 a 43)
+	{nom = "Eolienne geante", prix = 500000, revenu = 3000, couleur = Color3.fromRGB(240, 245, 250), largeur = 10, profondeur = 10, hauteur = 34},
+	{nom = "Centrale solaire", prix = 1200000, revenu = 8000, couleur = Color3.fromRGB(70, 110, 190), largeur = 20, profondeur = 18, hauteur = 6},
+	{nom = "Centrale nucleaire", prix = 4000000, revenu = 20000, couleur = Color3.fromRGB(200, 210, 200), largeur = 24, profondeur = 20, hauteur = 18},
+	{nom = "Club de plage", prix = 900000, revenu = 5000, couleur = Color3.fromRGB(250, 215, 140), largeur = 18, profondeur = 16, hauteur = 10},
 }
 
 local SPECIALES = {
@@ -492,6 +497,23 @@ local function multiplicateurRevenu(donnees)
 	local propMult = donnees.proprietaire and donneesJoueurs[donnees.proprietaire.UserId]
 	if propMult and propMult.marcheNoir and propMult.marcheNoir.montre then
 		mult = mult * 1.05
+	end
+	-- v13 : campagnes publicitaires payantes (+20 % pendant 3 min)
+	if propMult and propMult.pubFin and os.clock() < propMult.pubFin then
+		mult = mult * 1.20
+	end
+	-- v13 : reseau electrique (+2 % de loyer par centrale possedee)
+	if propMult then
+		local centrales = 0
+		for _, p in ipairs(parcelles) do
+			if p.etat == "possede" and p.proprietaire == donnees.proprietaire
+				and p.typeIndex and p.typeIndex >= 40 and p.typeIndex <= 42 then
+				centrales = centrales + 1
+			end
+		end
+		if centrales > 0 then
+			mult = mult * (1 + 0.02 * centrales)
+		end
 	end
 	-- v12 : le cirque anime le quartier (+25 % de loyer)
 	if etatMonde.cirque and os.clock() < etatMonde.cirque.expire
@@ -981,6 +1003,43 @@ local function decorerBatiment(donnees, modele, t, pos, hauteur, largeur, profon
 		partie("PointeInfinity", Vector3.new(1, 8, 1), CFrame.new(base + Vector3.new(0, hauteur + 4, 0)), Color3.fromRGB(255, 220, 250), Enum.Material.Neon)
 		partie("BouleInfinity", Vector3.new(2.4, 2.4, 2.4), CFrame.new(base + Vector3.new(0, hauteur + 9, 0)), Color3.fromRGB(255, 150, 220), Enum.Material.Neon)
 		partie("EntreeInfinity", Vector3.new(largeur * 0.5, 5, 0.4), CFrame.new(facade + Vector3.new(0, 2.5, 0.2)), Color3.fromRGB(255, 200, 240), Enum.Material.Glass)
+	elseif typeI == 40 then
+		-- v13 Eolienne geante : mat, nacelle et trois pales
+		partie("MastEolienne", Vector3.new(1.6, hauteur, 1.6), CFrame.new(base + Vector3.new(0, hauteur / 2, 0)), Color3.fromRGB(240, 240, 245), Enum.Material.SmoothPlastic)
+		partie("NacelleEolienne", Vector3.new(3, 2, 2), CFrame.new(base + Vector3.new(0, hauteur, 0)), Color3.fromRGB(220, 220, 230), Enum.Material.Metal)
+		for i = 0, 2 do
+			partie("Pale" .. i, Vector3.new(0.4, hauteur * 0.55, 1.2), CFrame.new(base + Vector3.new(0, hauteur, 0)) * CFrame.Angles(0, 0, math.rad(i * 120)) * CFrame.new(0, hauteur * 0.3, 0), Color3.fromRGB(250, 250, 255), Enum.Material.SmoothPlastic)
+		end
+		partie("BulleEolienne", Vector3.new(1, 1, 1), CFrame.new(base + Vector3.new(0, hauteur + 1, 0)), Color3.fromRGB(120, 200, 255), Enum.Material.Neon)
+	elseif typeI == 41 then
+		-- v13 Centrale solaire : rangees de panneaux inclines
+		for i = -1, 1 do
+			partie("PanneauSolaire" .. i, Vector3.new(largeur * 0.8, 0.4, 3), CFrame.new(base + Vector3.new(0, 2.2, i * 5)) * CFrame.Angles(math.rad(-25), 0, 0), Color3.fromRGB(40, 70, 140), Enum.Material.Glass)
+			partie("PiedSolaire" .. i, Vector3.new(0.5, 2, 0.5), CFrame.new(base + Vector3.new(0, 1, i * 5)), Color3.fromRGB(120, 120, 130), Enum.Material.Metal)
+		end
+		partie("LocalTechnique", Vector3.new(5, 4, 5), CFrame.new(base + Vector3.new(-largeur / 3, 2, profondeur / 3)), Color3.fromRGB(200, 200, 210), Enum.Material.Metal)
+		partie("BandeSolaire", Vector3.new(largeur * 0.5, 0.8, 0.3), CFrame.new(facade + Vector3.new(0, 2, 0.15)), Color3.fromRGB(255, 230, 120), Enum.Material.Neon)
+	elseif typeI == 42 then
+		-- v13 Centrale nucleaire : tours de refroidissement et dome
+		for i = -1, 1, 2 do
+			partie("TourVapeur" .. i, Vector3.new(6, 14, 6), CFrame.new(base + Vector3.new(i * largeur / 3, 7, -profondeur / 4)), Color3.fromRGB(225, 225, 230), Enum.Material.Concrete)
+		end
+		partie("Vapeur1", Vector3.new(4, 4, 4), CFrame.new(base + Vector3.new(-largeur / 3, 16, -profondeur / 4)), Color3.fromRGB(240, 245, 250), Enum.Material.Neon)
+		partie("Vapeur2", Vector3.new(3, 3, 3), CFrame.new(base + Vector3.new(largeur / 3, 15, -profondeur / 4)), Color3.fromRGB(240, 245, 250), Enum.Material.Neon)
+		partie("DomeNucleaire", Vector3.new(largeur * 0.6, 8, largeur * 0.6), CFrame.new(base + Vector3.new(0, 4, profondeur / 4)), Color3.fromRGB(180, 200, 190), Enum.Material.SmoothPlastic)
+		partie("VoyantNucleaire", Vector3.new(1.4, 1.4, 1.4), CFrame.new(base + Vector3.new(0, 9, profondeur / 4)), Color3.fromRGB(120, 255, 120), Enum.Material.Neon)
+		partie("PanneauDanger", Vector3.new(3, 3, 0.3), CFrame.new(facade + Vector3.new(0, 3, 0.15)), Color3.fromRGB(250, 220, 60), Enum.Material.Neon)
+	elseif typeI == 43 then
+		-- v13 Club de plage : parasols, palmiers et piscine
+		for i = -1, 1 do
+			partie("Parasol" .. i, Vector3.new(5, 0.4, 5), CFrame.new(base + Vector3.new(i * largeur / 3, 4, profondeur / 2 + 4)), i == 0 and Color3.fromRGB(240, 90, 90) or Color3.fromRGB(250, 220, 90), Enum.Material.Fabric)
+			partie("MastParasol" .. i, Vector3.new(0.3, 4, 0.3), CFrame.new(base + Vector3.new(i * largeur / 3, 2, profondeur / 2 + 4)), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic)
+		end
+		for i = -1, 1, 2 do
+			partie("Palmier" .. i, Vector3.new(1, 8, 1), CFrame.new(base + Vector3.new(i * (largeur / 2 + 2), 4, -profondeur / 2)), Color3.fromRGB(140, 100, 60), Enum.Material.Wood)
+			partie("Feuillage" .. i, Vector3.new(5, 1, 5), CFrame.new(base + Vector3.new(i * (largeur / 2 + 2), 8.5, -profondeur / 2)), Color3.fromRGB(90, 180, 80), Enum.Material.Grass)
+		end
+		partie("PiscineClub", Vector3.new(largeur * 0.5, 0.6, profondeur * 0.4), CFrame.new(base + Vector3.new(0, 0.3, profondeur / 2 + 8)), Color3.fromRGB(90, 190, 230), Enum.Material.Glass)
 	elseif typeI >= 14 then
 		-- Batiments de luxe : colonnes dorees + boule doree au sommet
 		for dx = -1, 1, 2 do
@@ -7899,6 +7958,191 @@ RemoteAdmin.OnServerInvoke = function(joueur, action)
 	return invokeAdminV11(joueur, action)
 end
 -- fin v12
+
+-- ============================================================ v13 : reseau electrique, campagnes publicitaires, OVNI et ponton balneaire
+-- Note : les types 40 a 43 sont declares dans TYPES_BATIMENTS et decorees dans decorerBatiment.
+
+-- 1) CHAMP D'EOLIENNES : plateau au nord-est avec les 3 centrales (parcelles 79 a 81)
+local plateauEnergie = creerPartie(Vector3.new(90, 2, 90), Vector3.new(105, -0.5, -110), Color3.fromRGB(105, 130, 100), Enum.Material.Grass)
+plateauEnergie.Name = "PlateauEnergie"
+creerPartie(Vector3.new(90, 0.2, 10), Vector3.new(105, 0.2, -70), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+creerParcelleAvancee(79, Vector3.new(120, 0, -130), {typeIndex = 40, socleCouleur = Color3.fromRGB(160, 200, 160)})
+creerParcelleAvancee(80, Vector3.new(120, 0, -95), {typeIndex = 41, socleCouleur = Color3.fromRGB(160, 200, 160)})
+creerParcelleAvancee(81, Vector3.new(85, 0, -130), {typeIndex = 42, socleCouleur = Color3.fromRGB(160, 200, 160)})
+
+-- 2) PONTON BALNEAIRE : plateforme en bois sur le lac avec le club de plage (parcelles 82 et 83)
+local pontonPlage = creerPartie(Vector3.new(100, 1, 24), Vector3.new(-80, 0.5, 140), Color3.fromRGB(190, 155, 100), Enum.Material.WoodPlanks)
+pontonPlage.Name = "PontonPlage"
+-- decor du ponton : palmiers en pot, parasols et plongeoir
+for i, posPlage in ipairs({Vector3.new(-125, 1, 132), Vector3.new(-95, 1, 148), Vector3.new(-65, 1, 132), Vector3.new(-35, 1, 148)}) do
+	creerPartie(Vector3.new(1, 7, 1), posPlage + Vector3.new(0, 3.5, 0), Color3.fromRGB(140, 100, 60), Enum.Material.Wood)
+	creerPartie(Vector3.new(5, 0.8, 5), posPlage + Vector3.new(0, 7.4, 0), Color3.fromRGB(90, 180, 80), Enum.Material.Grass)
+end
+for i, posParasol in ipairs({Vector3.new(-120, 1, 140), Vector3.new(-80, 1, 146), Vector3.new(-40, 1, 134)}) do
+	creerPartie(Vector3.new(0.3, 4, 0.3), posParasol + Vector3.new(0, 2, 0), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic)
+	creerPartie(Vector3.new(5, 0.4, 5), posParasol + Vector3.new(0, 4.2, 0), i == 2 and Color3.fromRGB(240, 90, 90) or Color3.fromRGB(250, 220, 90), Enum.Material.Fabric)
+end
+local plongeoir = creerPartie(Vector3.new(1, 0.4, 6), Vector3.new(-135, 4, 140), Color3.fromRGB(240, 240, 250), Enum.Material.SmoothPlastic)
+creerPartie(Vector3.new(1, 4, 1), Vector3.new(-138, 2, 143), Color3.fromRGB(220, 220, 230), Enum.Material.Metal)
+creerParcelleAvancee(82, Vector3.new(-110, 1, 140), {typeIndex = 43, socleCouleur = Color3.fromRGB(240, 215, 150)})
+creerParcelleAvancee(83, Vector3.new(-50, 1, 140), {typeIndex = 19, socleCouleur = Color3.fromRGB(240, 215, 150)})
+
+-- panneau d'acces au ponton
+creerTeleporteur(Vector3.new(-115, 0.4, 124), Vector3.new(-110, 3, 138), "Aller au ponton balneaire", Color3.fromRGB(120, 220, 250))
+creerTeleporteur(Vector3.new(-110, 1.4, 132), Vector3.new(-110, 3, 118), "Retour en ville", Color3.fromRGB(120, 220, 250))
+
+-- 3) CAMPAGNES PUBLICITAIRES : +20 % de loyers pendant 3 minutes pour 50 000 $
+local PRIX_PUB = 50000
+local invokeProgressionV12 = RemoteProgression.OnServerInvoke
+RemoteProgression.OnServerInvoke = function(joueur, action, argument)
+	if action == "pub" then
+		local d = obtenirDonnees(joueur)
+		if not d then
+			return {ok = false, message = "Erreur, reessaie dans un instant."}
+		end
+		if d.pubFin and os.clock() < d.pubFin then
+			return {ok = false, message = "Ta campagne publicitaire est deja en cours !"}
+		end
+		if (d.argent or 0) < PRIX_PUB then
+			return {ok = false, message = "Il te manque " .. formatMontant(PRIX_PUB - d.argent) .. " $ pour la campagne !"}
+		end
+		definirArgent(joueur, d.argent - PRIX_PUB)
+		d.pubFin = os.clock() + 180
+		if enregistrerJournal then
+			enregistrerJournal(joueur, "Campagne publicitaire achetee (+20 %, 3 min)")
+		end
+		return {ok = true, message = "Campagne lancee : +20 % de loyers pendant 3 minutes !"}
+	end
+	return invokeProgressionV12(joueur, action, argument)
+end
+
+-- 4) INVASION D'OVNI : un disque volant traverse la ville et lache des gemmes extraterrestres
+local TweenServiceOvni = game:GetService("TweenService")
+local function lancerInvasionOvni()
+	if #Players:GetPlayers() == 0 then
+		return
+	end
+	notifierTout("Un OVNI survole la ville ! Ses gemmes extraterrestres tombent partout, cours les attraper !")
+	local ovni = Instance.new("Part")
+	ovni.Name = "Ovni"
+	ovni.Anchored = true
+	ovni.CanCollide = false
+	ovni.Shape = Enum.PartType.Cylinder
+	ovni.Size = Vector3.new(3, 14, 14)
+	ovni.Color = Color3.fromRGB(160, 170, 190)
+	ovni.Material = Enum.Material.Metal
+	ovni.CFrame = CFrame.new(-170, 60, -20) * CFrame.Angles(0, 0, math.rad(90))
+	ovni.Parent = ville
+	local domeOvni = Instance.new("Part")
+	domeOvni.Anchored = true
+	domeOvni.CanCollide = false
+	domeOvni.Shape = Enum.PartType.Ball
+	domeOvni.Size = Vector3.new(7, 7, 7)
+	domeOvni.Color = Color3.fromRGB(120, 255, 180)
+	domeOvni.Material = Enum.Material.Neon
+	domeOvni.Transparency = 0.3
+	domeOvni.CFrame = CFrame.new(-170, 64, -20)
+	domeOvni.Parent = ville
+	local lumiereOvni = Instance.new("PointLight")
+	lumiereOvni.Color = Color3.fromRGB(120, 255, 180)
+	lumiereOvni.Range = 30
+	lumiereOvni.Brightness = 4
+	lumiereOvni.Parent = domeOvni
+	local tweenOvni = TweenServiceOvni:Create(ovni, TweenInfo.new(30, Enum.EasingStyle.Linear), {CFrame = CFrame.new(320, 60, -20) * CFrame.Angles(0, 0, math.rad(90))})
+	TweenServiceOvni:Create(domeOvni, TweenInfo.new(30, Enum.EasingStyle.Linear), {CFrame = CFrame.new(320, 64, -20)}):Play()
+	tweenOvni:Play()
+	game:GetService("Debris"):AddItem(ovni, 32)
+	game:GetService("Debris"):AddItem(domeOvni, 32)
+	for i = 1, 5 do
+		task.delay(4 + i * 4, function()
+			local gemme = Instance.new("Part")
+			gemme.Name = "GemmeAlien"
+			gemme.Anchored = true
+			gemme.CanCollide = false
+			gemme.Size = Vector3.new(2, 3.2, 2)
+			gemme.Color = Color3.fromRGB(120, 255, 180)
+			gemme.Material = Enum.Material.Neon
+			gemme.CFrame = CFrame.new(math.random(-130, 130), 1.8, math.random(-130, 90)) * CFrame.Angles(0, math.random() * 3, 0)
+			gemme.Parent = ville
+			local valeurGemme = math.random(5000, 15000)
+			local prise = false
+			gemme.Touched:Connect(function(toucheur)
+				if prise then
+					return
+				end
+				local perso = toucheur and toucheur.Parent
+				local humain = perso and perso:FindFirstChildOfClass("Humanoid")
+				if not humain then
+					return
+				end
+				local joueur = Players:GetPlayerFromCharacter(perso)
+				if not joueur then
+					return
+				end
+				prise = true
+				local d = obtenirDonnees(joueur)
+				if d then
+					definirArgent(joueur, d.argent + valeurGemme)
+					if gagnerXP then
+						gagnerXP(joueur, 30)
+					end
+					notifier(joueur, "Gemme extraterrestre : +" .. formatMontant(valeurGemme) .. " $ (+30 XP) !", true)
+				end
+				gemme:Destroy()
+			end)
+			game:GetService("Debris"):AddItem(gemme, 60)
+		end)
+	end
+end
+
+task.spawn(function()
+	while true do
+		task.wait(420)
+		lancerInvasionOvni()
+	end
+end)
+
+-- 5) nouvelles commandes admin : energie, pub, ovni
+local invokeAdminV12 = RemoteAdmin.OnServerInvoke
+RemoteAdmin.OnServerInvoke = function(joueur, action)
+	if isAdmin(joueur) then
+		local d = obtenirDonnees(joueur)
+		if d then
+			if action == "energie" then
+				local libres = {}
+				for _, donnees in ipairs(parcelles) do
+					if donnees.typeIndex and donnees.typeIndex >= 40 and donnees.typeIndex <= 42
+						and donnees.etat == "libre" then
+						table.insert(libres, donnees)
+					end
+				end
+				if #libres == 0 then
+					return {ok = false, message = "Toutes les centrales sont deja construites !"}
+				end
+				local remboursement = 0
+				for _, donnees in ipairs(libres) do
+					local t = TYPES_BATIMENTS[donnees.typeIndex]
+					remboursement = remboursement + (t and t.prix or 0)
+				end
+				definirArgent(joueur, d.argent + remboursement)
+				for _, donnees in ipairs(libres) do
+					if acheter then
+						acheter(joueur, donnees)
+					end
+				end
+				return {ok = true, message = #libres .. " centrale(s) achetee(s) gratuitement !"}
+			elseif action == "pub" then
+				d.pubFin = os.clock() + 300
+				return {ok = true, message = "Campagne publicitaire gratuite de 5 minutes !"}
+			elseif action == "ovni" then
+				lancerInvasionOvni()
+				return {ok = true, message = "Invasion d'OVNI lancee !"}
+			end
+		end
+	end
+	return invokeAdminV12(joueur, action)
+end
+-- fin v13
 ]]></ProtectedString>
       </Properties>
     </Item>
@@ -10242,7 +10486,7 @@ end)
 local RemoteAdmin = remotes:WaitForChild("Admin")
 local boutonAdmin = creerBouton("Admin", UDim2.new(0, 12, 1, -448), Color3.fromRGB(180, 60, 60))
 boutonAdmin.Visible = false
-local cadreAdmin, titreAdmin = creerCadre(380, 900)
+local cadreAdmin, titreAdmin = creerCadre(380, 1060)
 titreAdmin.Text = "PANNEAU ADMIN"
 table.insert(cadres, cadreAdmin)
 local texteAdminInfo = Instance.new("TextLabel")
@@ -10870,6 +11114,32 @@ end)
 boutonAdminAction("Installer le cirque", "cirque", 716, Color3.fromRGB(220, 90, 90))
 boutonAdminAction("Lancer un vote de ville", "vote", 772, Color3.fromRGB(50, 120, 190))
 boutonAdminAction("Objets du marche noir", "marchenoir", 828, Color3.fromRGB(150, 80, 220))
+
+-- ============================================================ v13 : pub, champ d'energie et ponton sur la mini-carte
+for _, pos in ipairs({
+	Vector3.new(120, 0, -130), Vector3.new(120, 0, -95), Vector3.new(85, 0, -130),
+	Vector3.new(-110, 1, 140), Vector3.new(-50, 1, 140),
+}) do
+	table.insert(POS_PARCELLES, pos)
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+
+-- bouton Campagne publicitaire (+20 % de loyers pendant 3 min pour 50 000 $)
+local boutonPub = creerBouton("Pub 50k", UDim2.new(1, -122, 1, -448), Color3.fromRGB(230, 120, 60))
+boutonPub.MouseButton1Click:Connect(function()
+	local bon, reponse = pcall(function()
+		return RemoteProgression:InvokeServer("pub")
+	end)
+	if bon and reponse then
+		afficherNotification(reponse.message or "", reponse.ok)
+	end
+end)
+-- fin v13
+
+-- ============================================================ v13 : nouvelles commandes du panneau Admin
+boutonAdminAction("Centrales gratuites", "energie", 884, Color3.fromRGB(100, 190, 120))
+boutonAdminAction("Pub gratuite (5 min)", "pub", 940, Color3.fromRGB(230, 120, 60))
+boutonAdminAction("Invasion d'OVNI", "ovni", 996, Color3.fromRGB(120, 255, 180))
 ]]></ProtectedString>
       </Properties>
     </Item>

@@ -1,4 +1,4 @@
-# Tycoon Investisseur v12 🏁
+# Tycoon Investisseur v13 ⚡
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,19 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v13 — Réseau électrique, publicité, OVNI et ponton balnéaire ⚡
+
+- **⚡ Réseau électrique** (nouveau quartier au nord-est) : **3 nouvelles centrales**, chacune rapporte **+2 % de loyer sur tous tes bâtiments** en plus de son propre revenu :
+  - **Éolienne géante** 500 000 $ (3 000 $/loyer) — mât, nacelle et 3 pales
+  - **Centrale solaire** 1 200 000 $ (8 000 $/loyer) — rangées de panneaux inclinés
+  - **Centrale nucléaire** 4 000 000 $ (20 000 $/loyer) — tours de refroidissement et dôme
+- **📺 Campagnes publicitaires** (bouton *Pub 50k*) : paie 50 000 $ et gagne **+20 % de loyers pendant 3 minutes**.
+- **🛸 Invasion d'OVNI** : toutes les 7 minutes, un disque volant traverse la ville en lâchant **5 gemmes extraterrestres** (5 000–15 000 $ + 30 XP chacune) !
+- **🏖️ Ponton balnéaire** : plateforme en bois sur le lac (téléporteur près du quai) avec palmiers, parasols, plongeoir et 2 nouvelles parcelles :
+  - **Club de plage** 900 000 $ (5 000 $/loyer) — parasols, palmiers et piscine
+  - un **terrain vide** constructible
+- **⚙️ 3 nouvelles commandes admin** : centrales gratuites, pub gratuite (5 min), invasion d'OVNI.
 
 ## Nouveautés v12 — Course, marché noir, cirque, dividendes et vote de la ville 🏁
 

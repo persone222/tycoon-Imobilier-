@@ -2325,7 +2325,7 @@ end)
 local RemoteAdmin = remotes:WaitForChild("Admin")
 local boutonAdmin = creerBouton("Admin", UDim2.new(0, 12, 1, -448), Color3.fromRGB(180, 60, 60))
 boutonAdmin.Visible = false
-local cadreAdmin, titreAdmin = creerCadre(380, 900)
+local cadreAdmin, titreAdmin = creerCadre(380, 1060)
 titreAdmin.Text = "PANNEAU ADMIN"
 table.insert(cadres, cadreAdmin)
 local texteAdminInfo = Instance.new("TextLabel")
@@ -2953,3 +2953,29 @@ end)
 boutonAdminAction("Installer le cirque", "cirque", 716, Color3.fromRGB(220, 90, 90))
 boutonAdminAction("Lancer un vote de ville", "vote", 772, Color3.fromRGB(50, 120, 190))
 boutonAdminAction("Objets du marche noir", "marchenoir", 828, Color3.fromRGB(150, 80, 220))
+
+-- ============================================================ v13 : pub, champ d'energie et ponton sur la mini-carte
+for _, pos in ipairs({
+	Vector3.new(120, 0, -130), Vector3.new(120, 0, -95), Vector3.new(85, 0, -130),
+	Vector3.new(-110, 1, 140), Vector3.new(-50, 1, 140),
+}) do
+	table.insert(POS_PARCELLES, pos)
+	dessinerPoint(versCarte(pos.X, pos.Z), 7, Color3.fromRGB(90, 95, 110))
+end
+
+-- bouton Campagne publicitaire (+20 % de loyers pendant 3 min pour 50 000 $)
+local boutonPub = creerBouton("Pub 50k", UDim2.new(1, -122, 1, -448), Color3.fromRGB(230, 120, 60))
+boutonPub.MouseButton1Click:Connect(function()
+	local bon, reponse = pcall(function()
+		return RemoteProgression:InvokeServer("pub")
+	end)
+	if bon and reponse then
+		afficherNotification(reponse.message or "", reponse.ok)
+	end
+end)
+-- fin v13
+
+-- ============================================================ v13 : nouvelles commandes du panneau Admin
+boutonAdminAction("Centrales gratuites", "energie", 884, Color3.fromRGB(100, 190, 120))
+boutonAdminAction("Pub gratuite (5 min)", "pub", 940, Color3.fromRGB(230, 120, 60))
+boutonAdminAction("Invasion d'OVNI", "ovni", 996, Color3.fromRGB(120, 255, 180))
