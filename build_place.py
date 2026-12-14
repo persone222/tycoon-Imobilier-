@@ -114,6 +114,7 @@ def construire():
         + instance("RemoteEvent", "Effet")
         + instance("RemoteFunction", "Construire")
         + instance("RemoteFunction", "Bourse")
+        + instance("RemoteFunction", "Admin")
     )
     dossier_remotes = instance("Folder", "TycoonRemotes", enfants=remotes)
 
