@@ -1,4 +1,4 @@
-# Tycoon Investisseur v13 ⚡
+# Tycoon Investisseur v13.1 ⚡
 
 Jeu tycoon immobilier inspiré de « Ville des Investisseurs » (Investor City) sur Roblox.
 Le fichier **`TycoonInvestisseur.rbxlx`** est une place Roblox complète, prête à ouvrir.
@@ -26,6 +26,13 @@ Tu commences avec **500 $** et deviens le plus gros investisseur de la ville :
 - Les loyers s'accumulent automatiquement jusqu'à **10 minutes** d'avance.
 - Les loyers du **soir (18 h–23 h)** sont multipliés par **1,5**.
 - **Sauvegarde automatique** (DataStore) : argent, banque, crédit, assurance, bâtiments, phases, boutiques, co-propriétés, réincarnations et codes.
+
+## Nouveautés v13.1 — Grandes rues, quartiers distinctifs et flèche de tutoriel 🛣️
+
+- **🛣️ Grandes routes élargies** avec **marquages pointillés** et **passages piétons blancs** à chaque carrefour.
+- **🎨 Quartiers très distinctifs** : chaque quartier a désormais son **sol coloré géant**, des **arches d'entrée** au-dessus des routes (Populaire, Affaires, Premium, Industriel, Aéroport, Champ d'énergie, Centre d'affaires) et des **drapeaux géants** aux coins de la ville.
+- **➡️ Flèche de tutoriel 3D** : un faisceau lumineux + une flèche néon qui **flotte et rebondit au-dessus de ta cible** (la parcelle à acheter, puis ton bâtiment à collecter/améliorer) — plus jamais perdu ! Elle disparaît quand le tutoriel est terminé.
+- **🏢 Bâtiments aux silhouettes plus marquées** : fenêtres en étages réguliers (jusqu'à 5 bandes lumineuses), **étage en retrait + héliport** sur les grands bâtiments, **blocs techniques** sur les toits des petits.
 
 ## Nouveautés v13 — Réseau électrique, publicité, OVNI et ponton balnéaire ⚡
 

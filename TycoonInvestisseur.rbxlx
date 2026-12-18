@@ -626,11 +626,26 @@ end
 
 creerPartie(Vector3.new(280, 2, 300), Vector3.new(0, -1, 0), Color3.fromRGB(106, 127, 63), Enum.Material.Grass)
 
+-- v13.1 : grandes routes elargies avec marquages et passages pietons
 for _, z in ipairs({-54, 0, 54}) do
-	creerPartie(Vector3.new(250, 0.4, 10), Vector3.new(0, 0.2, z), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+	creerPartie(Vector3.new(276, 0.4, 12), Vector3.new(0, 0.2, z), Color3.fromRGB(66, 66, 72), Enum.Material.Asphalt)
+	for x = -132, 132, 16 do
+		creerPartie(Vector3.new(5, 0.12, 0.7), Vector3.new(x, 0.45, z), Color3.fromRGB(240, 235, 200), Enum.Material.SmoothPlastic)
+	end
 end
 for _, x in ipairs({-84, -42, 0, 42, 84}) do
-	creerPartie(Vector3.new(10, 0.4, 220), Vector3.new(x, 0.2, 0), Color3.fromRGB(70, 70, 75), Enum.Material.Asphalt)
+	creerPartie(Vector3.new(12, 0.4, 300), Vector3.new(x, 0.2, 0), Color3.fromRGB(66, 66, 72), Enum.Material.Asphalt)
+	for z = -140, 140, 16 do
+		creerPartie(Vector3.new(0.7, 0.12, 5), Vector3.new(x, 0.45, z), Color3.fromRGB(240, 235, 200), Enum.Material.SmoothPlastic)
+	end
+end
+-- passages pietons blancs a chaque carrefour
+for _, z in ipairs({-54, 0, 54}) do
+	for _, x in ipairs({-84, -42, 0, 42, 84}) do
+		for i = -2, 2 do
+			creerPartie(Vector3.new(0.8, 0.12, 8), Vector3.new(x + i * 1.8, 0.46, z), Color3.fromRGB(245, 245, 245), Enum.Material.SmoothPlastic)
+		end
+	end
 end
 creerPartie(Vector3.new(30, 0.4, 30), Vector3.new(0, 0.2, 125), Color3.fromRGB(120, 120, 125), Enum.Material.Concrete)
 
@@ -1119,14 +1134,19 @@ local function creerBatiment(donnees)
 	corps.Material = Enum.Material.SmoothPlastic
 	corps.Parent = modele
 
-	local bande = Instance.new("Part")
-	bande.Name = "Fenetres"
-	bande.Anchored = true
-	bande.Size = Vector3.new(largeur + 0.2, math.max(1, hauteur * 0.08), profondeur + 0.2)
-	bande.CFrame = CFrame.new(donnees.position + Vector3.new(0, 1 + hauteur * 0.6, 0))
-	bande.Color = Color3.fromRGB(255, 230, 150)
-	bande.Material = Enum.Material.Neon
-	bande.Parent = modele
+	-- v13.1 : fenetres en etages reguliers (silhouette plus realiste)
+	local nbBandes = math.min(5, math.max(1, math.floor(hauteur / 6)))
+	for i = 1, nbBandes do
+		local bande = Instance.new("Part")
+		bande.Name = "Fenetres" .. i
+		bande.Anchored = true
+		bande.Size = Vector3.new(largeur + 0.2, math.max(0.8, hauteur * 0.06), profondeur + 0.2)
+		local progression = (nbBandes > 1) and ((i - 1) / (nbBandes - 1)) or 0.5
+		bande.CFrame = CFrame.new(donnees.position + Vector3.new(0, 1 + hauteur * (0.2 + 0.65 * progression), 0))
+		bande.Color = Color3.fromRGB(255, 230, 150)
+		bande.Material = Enum.Material.Neon
+		bande.Parent = modele
+	end
 
 	local toit = Instance.new("Part")
 	toit.Name = "Toit"
@@ -1136,6 +1156,41 @@ local function creerBatiment(donnees)
 	toit.Color = Color3.fromRGB(55, 55, 60)
 	toit.Material = Enum.Material.Slate
 	toit.Parent = modele
+
+	-- v13.1 : silhouettes plus distinctives selon la taille
+	if hauteur >= 18 then
+		-- grand batiment : etage en retrait au sommet (silhouette en marches)
+		local retrait = Instance.new("Part")
+		retrait.Name = "EtageSuperieur"
+		retrait.Anchored = true
+		retrait.TopSurface = Enum.SurfaceType.Smooth
+		retrait.BottomSurface = Enum.SurfaceType.Smooth
+		retrait.Size = Vector3.new(largeur * 0.6, math.max(3, hauteur * 0.18), profondeur * 0.6)
+		retrait.CFrame = CFrame.new(donnees.position + Vector3.new(0, 1 + hauteur + retrait.Size.Y / 2 + 0.5, 0))
+		retrait.Color = t.couleur
+		retrait.Material = Enum.Material.SmoothPlastic
+		retrait.Parent = modele
+		local helisege = Instance.new("Part")
+		helisege.Name = "MarqueurHelisege"
+		helisege.Anchored = true
+		helisege.Size = Vector3.new(2, 0.4, 2)
+		helisege.CFrame = CFrame.new(donnees.position + Vector3.new(0, 1 + hauteur + retrait.Size.Y + 1.5, 0))
+		helisege.Color = Color3.fromRGB(255, 90, 90)
+		helisege.Material = Enum.Material.Neon
+		helisege.Parent = modele
+	else
+		-- petit batiment : blocs techniques sur le toit
+		for i = -1, 1, 2 do
+			local clim = Instance.new("Part")
+			clim.Name = "ClimToit" .. i
+			clim.Anchored = true
+			clim.Size = Vector3.new(1.5, 1, 1.5)
+			clim.CFrame = CFrame.new(donnees.position + Vector3.new(i * largeur / 4, 1 + hauteur + 1, 0))
+			clim.Color = Color3.fromRGB(150, 150, 158)
+			clim.Material = Enum.Material.Metal
+			clim.Parent = modele
+		end
+	end
 
 	-- v5 : vraie forme de batiment (porte, fenetres, toit, details selon le type)
 	decorerBatiment(donnees, modele, t, donnees.position, hauteur, largeur, profondeur)
@@ -8149,6 +8204,229 @@ RemoteAdmin.OnServerInvoke = function(joueur, action)
 	return invokeAdminV12(joueur, action)
 end
 -- fin v13
+
+-- ============================================================ v13.1 : quartiers tres distinctifs + fleches de tutoriel
+
+-- 1) GRANDS SOLS COLORS par quartier (les 4 rangées de la ville de base)
+local COULEURS_QUARTIERS = {
+	["Populaire"] = {couleur = Color3.fromRGB(125, 175, 110), nom = "QUARTIER POPULAIRE"},
+	["Affaires"] = {couleur = Color3.fromRGB(115, 160, 215), nom = "QUARTIER DES AFFAIRES"},
+	["Premium"] = {couleur = Color3.fromRGB(225, 190, 100), nom = "QUARTIER PREMIUM"},
+	["Gratte-ciel"] = {couleur = Color3.fromRGB(165, 125, 215), nom = "QUARTIER GRATTE-CIEL"},
+	Culturel = {couleur = Color3.fromRGB(190, 150, 220), nom = "QUARTIER CULTUREL"},
+	Commerce = {couleur = Color3.fromRGB(120, 200, 140), nom = "QUARTIER DU COMMERCE"},
+	Village = {couleur = Color3.fromRGB(240, 200, 120), nom = "VILLAGE"},
+	Loisirs = {couleur = Color3.fromRGB(140, 200, 120), nom = "QUARTIER DES LOISIRS"},
+	Industriel = {couleur = Color3.fromRGB(150, 140, 130), nom = "QUARTIER INDUSTRIEL"},
+	Aeroport = {couleur = Color3.fromRGB(170, 170, 180), nom = "QUARTIER DE L'AEROPORT"},
+}
+-- plaques de sol geantes pour les 4 rangées (les routes passent au-dessus)
+local RANGES_BASE = {
+	{z = -81, nom = "Populaire"},
+	{z = -27, nom = "Affaires"},
+	{z = 27, nom = "Premium"},
+	{z = 81, nom = "Gratte-ciel"},
+}
+for _, rangee in ipairs(RANGES_BASE) do
+	local info = COULEURS_QUARTIERS[rangee.nom]
+	local plaque = creerPartie(Vector3.new(276, 0.15, 54), Vector3.new(0, 0.07, rangee.z), info.couleur, Enum.Material.Grass)
+	plaque.Name = "SolQuartier_" .. rangee.nom
+end
+
+-- 2) ARCHES D'ENTREE au-dessus des grandes routes
+local function creerArcheQuartier(position, texte, couleur, leLongDeX)
+	local ecart = Vector3.new(0, 0, 9)
+	if leLongDeX then
+		ecart = Vector3.new(9, 0, 0)
+	end
+	for i = -1, 1, 2 do
+		local pilier = creerPartie(Vector3.new(2, 12, 2), position + ecart * i + Vector3.new(0, 6, 0), couleur, Enum.Material.SmoothPlastic)
+		pilier.Name = "PilierArche"
+	end
+	local poutre = creerPartie(Vector3.new(2, 2, 20), position + Vector3.new(0, 13, 0), couleur, Enum.Material.Neon)
+	if leLongDeX then
+		poutre.Size = Vector3.new(20, 2, 2)
+	end
+	poutre.Name = "PoutreArche"
+	local affiche = Instance.new("BillboardGui")
+	affiche.Size = UDim2.new(0, 220, 0, 40)
+	affiche.StudsOffsetWorldSpace = Vector3.new(0, 3.5, 0)
+	affiche.AlwaysOnTop = false
+	affiche.MaxDistance = 180
+	affiche.Adornee = poutre
+	affiche.Parent = poutre
+	local texteAffiche = Instance.new("TextLabel")
+	texteAffiche.Size = UDim2.new(1, 0, 1, 0)
+	texteAffiche.BackgroundTransparency = 1
+	texteAffiche.TextColor3 = Color3.fromRGB(255, 255, 255)
+	texteAffiche.TextSize = 17
+	texteAffiche.Font = Enum.Font.GothamBold
+	texteAffiche.TextStrokeTransparency = 0.4
+	texteAffiche.Text = texte
+	texteAffiche.Parent = affiche
+end
+
+-- arches de la ville de base (au nord de chaque grande route horizontale)
+creerArcheQuartier(Vector3.new(0, 0, -54), "NORD : " .. COULEURS_QUARTIERS["Populaire"].nom, COULEURS_QUARTIERS["Populaire"].couleur, false)
+creerArcheQuartier(Vector3.new(0, 0, 0), "NORD : " .. COULEURS_QUARTIERS["Affaires"].nom, COULEURS_QUARTIERS["Affaires"].couleur, false)
+creerArcheQuartier(Vector3.new(0, 0, 54), "NORD : " .. COULEURS_QUARTIERS["Premium"].nom, COULEURS_QUARTIERS["Premium"].couleur, false)
+-- arches des quartiers externes (sur leurs routes d'acces)
+creerArcheQuartier(Vector3.new(145, 0, -200), COULEURS_QUARTIERS.Industriel.nom, COULEURS_QUARTIERS.Industriel.couleur, false)
+creerArcheQuartier(Vector3.new(180, 0, 152), COULEURS_QUARTIERS.Aeroport.nom, COULEURS_QUARTIERS.Aeroport.couleur, false)
+creerArcheQuartier(Vector3.new(105, 0, -70), "CHAMP D'ENERGIE", Color3.fromRGB(120, 220, 130), false)
+creerArcheQuartier(Vector3.new(330, 0, 50), "CENTRE D'AFFAIRES", Color3.fromRGB(120, 180, 255), false)
+
+-- 3) DRAPEAUX GEANTS aux coins de la ville de base (2 par rangée)
+for _, rangee in ipairs(RANGES_BASE) do
+	local info = COULEURS_QUARTIERS[rangee.nom]
+	for _, x in ipairs({-131, 131}) do
+		local mat = creerPartie(Vector3.new(0.5, 20, 0.5), Vector3.new(x, 10, rangee.z), Color3.fromRGB(200, 200, 210), Enum.Material.Metal)
+		mat.Name = "MatsDrapeau"
+		local drapeau = creerPartie(Vector3.new(0.3, 5, 8), Vector3.new(x + (x > 0 and -4.2 or 4.2), 16.5, rangee.z), info.couleur, Enum.Material.SmoothPlastic)
+		drapeau.Name = "DrapeauQuartier"
+		local etiquete = Instance.new("BillboardGui")
+		etiquete.Size = UDim2.new(0, 200, 0, 34)
+		etiquete.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+		etiquete.AlwaysOnTop = false
+		etiquete.MaxDistance = 200
+		etiquete.Adornee = mat
+		etiquete.Parent = mat
+		local texteEtiquete = Instance.new("TextLabel")
+		texteEtiquete.Size = UDim2.new(1, 0, 1, 0)
+		texteEtiquete.BackgroundTransparency = 1
+		texteEtiquete.TextColor3 = info.couleur
+		texteEtiquete.TextSize = 14
+		texteEtiquete.Font = Enum.Font.GothamBold
+		texteEtiquete.TextStrokeTransparency = 0.5
+		texteEtiquete.Text = info.nom
+		texteEtiquete.Parent = etiquete
+	end
+end
+
+-- 4) FLECHES 3D DE TUTORIEL : un faisceau lumineux + une fleche au-dessus de la cible
+local flechesTutoriel = {}
+
+local function supprimerFlecheTutoriel(userId)
+	local modele = flechesTutoriel[userId]
+	if modele then
+		modele:Destroy()
+		flechesTutoriel[userId] = nil
+	end
+end
+
+local function cibleTutoriel(joueur, d)
+	if (d.tutoriel.etape or 0) == 0 then
+		-- etape 1 : la premiere parcelle libre de la ville de base
+		for _, donnees in ipairs(parcelles) do
+			if donnees.index and donnees.index <= 24 and donnees.etat == "libre" then
+				return donnees.position
+			end
+		end
+	else
+		-- etapes 2 et 3 : le batiment du joueur
+		for _, donnees in ipairs(parcelles) do
+			if donnees.index and donnees.index <= 24 and donnees.etat == "possede" and donnees.proprietaire == joueur then
+				return donnees.position
+			end
+		end
+	end
+	return nil
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.8)
+		local bob = math.sin(os.clock() * 3) * 0.8
+		for _, joueur in ipairs(Players:GetPlayers()) do
+			local d = obtenirDonnees(joueur)
+			local cible = nil
+			if d and d.tutoriel and not d.tutoriel.fait then
+				cible = cibleTutoriel(joueur, d)
+			end
+			local modele = flechesTutoriel[joueur.UserId]
+			if not cible then
+				if modele then
+					supprimerFlecheTutoriel(joueur.UserId)
+				end
+			else
+				if not modele or not modele.Parent then
+					supprimerFlecheTutoriel(joueur.UserId)
+					modele = Instance.new("Model")
+					modele.Name = "FlecheTutoriel_" .. joueur.UserId
+					local faisceau = Instance.new("Part")
+					faisceau.Name = "Faisceau"
+					faisceau.Anchored = true
+					faisceau.CanCollide = false
+					faisceau.Shape = Enum.PartType.Cylinder
+					faisceau.Size = Vector3.new(26, 2.2, 2.2)
+					faisceau.Color = Color3.fromRGB(255, 220, 60)
+					faisceau.Material = Enum.Material.Neon
+					faisceau.Transparency = 0.55
+					faisceau.CFrame = CFrame.new(cible + Vector3.new(0, 37, 0)) * CFrame.Angles(0, 0, math.rad(90))
+					faisceau.Parent = modele
+					local hampe = Instance.new("Part")
+					hampe.Name = "Hampe"
+					hampe.Anchored = true
+					hampe.CanCollide = false
+					hampe.Size = Vector3.new(1, 6, 1)
+					hampe.Color = Color3.fromRGB(255, 220, 60)
+					hampe.Material = Enum.Material.Neon
+					hampe.Parent = modele
+					local brancheG = Instance.new("Part")
+					brancheG.Name = "BrancheG"
+					brancheG.Anchored = true
+					brancheG.CanCollide = false
+					brancheG.Size = Vector3.new(0.9, 4.2, 0.9)
+					brancheG.Color = Color3.fromRGB(255, 220, 60)
+					brancheG.Material = Enum.Material.Neon
+					brancheG.Parent = modele
+					local brancheD = brancheG:Clone()
+					brancheD.Name = "BrancheD"
+					brancheD.Parent = modele
+					local etiquette = Instance.new("BillboardGui")
+					etiquette.Size = UDim2.new(0, 190, 0, 34)
+					etiquette.StudsOffsetWorldSpace = Vector3.new(0, 6, 0)
+					etiquette.AlwaysOnTop = true
+					etiquette.Parent = hampe
+					local texteEtiquette = Instance.new("TextLabel")
+					texteEtiquette.Size = UDim2.new(1, 0, 1, 0)
+					texteEtiquette.BackgroundTransparency = 1
+					texteEtiquette.TextColor3 = Color3.fromRGB(255, 230, 110)
+					texteEtiquette.TextSize = 15
+					texteEtiquette.Font = Enum.Font.GothamBold
+					texteEtiquette.TextStrokeTransparency = 0.3
+					texteEtiquette.Text = "SUIS LA FLECHE !"
+					texteEtiquette.Parent = etiquette
+					modele.Parent = ville
+					flechesTutoriel[joueur.UserId] = modele
+				end
+				-- positionne la fleche au-dessus de la cible (pointe vers le bas)
+				local sommet = cible + Vector3.new(0, 20 + bob, 0)
+				local hampe = modele:FindFirstChild("Hampe")
+				if hampe then
+					hampe.CFrame = CFrame.new(sommet + Vector3.new(0, 2.5, 0))
+				end
+				local brancheG = modele:FindFirstChild("BrancheG")
+				if brancheG then
+					brancheG.CFrame = CFrame.new(sommet + Vector3.new(-1.1, -0.9, 0)) * CFrame.Angles(0, 0, math.rad(-45))
+				end
+				local brancheD = modele:FindFirstChild("BrancheD")
+				if brancheD then
+					brancheD.CFrame = CFrame.new(sommet + Vector3.new(1.1, -0.9, 0)) * CFrame.Angles(0, 0, math.rad(45))
+				end
+				local faisceau = modele:FindFirstChild("Faisceau")
+				if faisceau then
+					faisceau.CFrame = CFrame.new(cible + Vector3.new(0, 37, 0)) * CFrame.Angles(0, 0, math.rad(90))
+				end
+			end
+		end
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(joueur)
+	supprimerFlecheTutoriel(joueur.UserId)
+end)
+-- fin v13.1
 ]]></ProtectedString>
       </Properties>
     </Item>
